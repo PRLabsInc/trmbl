@@ -81,7 +81,7 @@ trmbl does go online for these, and only these:
 | When | Where | What is sent |
 | :--- | :--- | :--- |
 | A few seconds after it opens, then every few hours | `trmbl.prlabs.si` | A request for the newest version's signed description for your chip. Nothing about you or your Mac |
-| A newer version exists | `trmbl.prlabs.si`, which passes the download to GitHub's release storage | A request for the update file. It is installed only if its size, checksum and signature match |
+| A newer version exists | `trmbl.prlabs.si` | A request for the update file. It is installed only if its size, checksum and signature match |
 | Blocking is on | Your Mac's own DNS | The addresses of `trmbl.prlabs.si` and three GitHub hosts are looked up, so a block can never cut off updates |
 | You use Look inside | Wherever the app you picked was already sending | That app's traffic passes through a reader on `127.0.0.1` on its way out. trmbl adds nothing to it |
 
