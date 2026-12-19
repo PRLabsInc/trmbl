@@ -1,0 +1,474 @@
+{
+"1Password": [
+"1password",
+false
+],
+"Adobe": [
+"adobe",
+false
+],
+"Airtel": [
+"airtel",
+false
+],
+"Akamai": [
+"akamai",
+false
+],
+"Alibaba Cloud": [
+"alibaba-cloud",
+false
+],
+"Amazon": [
+"amazon",
+false
+],
+"Amazon Web Services": [
+"amazon-web-services",
+false
+],
+"Anthropic": [
+"anthropic",
+true
+],
+"Apple": [
+"apple",
+true
+],
+"Atlassian": [
+"atlassian",
+false
+],
+"Auth0": [
+"auth0",
+false
+],
+"Bitwarden": [
+"bitwarden",
+false
+],
+"Brave": [
+"brave",
+false
+],
+"Bugsnag": [
+"bugsnag",
+false
+],
+"Bun": [
+"bun",
+true
+],
+"Claude": [
+"claude",
+false
+],
+"Clerk": [
+"clerk",
+false
+],
+"Cloudflare": [
+"cloudflare",
+false
+],
+"Codeium": [
+"codeium",
+false
+],
+"Codex": [
+"codex",
+true
+],
+"Cursor": [
+"cursor",
+true
+],
+"Datadog": [
+"datadog",
+true
+],
+"Deno": [
+"deno",
+true
+],
+"DigitalOcean": [
+"digitalocean",
+false
+],
+"Discord": [
+"discord",
+false
+],
+"Docker": [
+"docker",
+false
+],
+"Dropbox": [
+"dropbox",
+false
+],
+"ElevenLabs": [
+"elevenlabs",
+true
+],
+"Evernote": [
+"evernote",
+false
+],
+"ExpressVPN": [
+"expressvpn",
+false
+],
+"Fastly": [
+"fastly",
+false
+],
+"Figma": [
+"figma",
+false
+],
+"Firefox": [
+"firefox",
+false
+],
+"Gemini": [
+"gemini",
+false
+],
+"Git": [
+"git",
+false
+],
+"GitHub": [
+"github",
+true
+],
+"GitHub Copilot": [
+"github-copilot",
+true
+],
+"GitLab": [
+"gitlab",
+false
+],
+"Go": [
+"go",
+false
+],
+"Google": [
+"google",
+false
+],
+"Google Analytics": [
+"google-analytics",
+false
+],
+"Google Chrome": [
+"google-chrome",
+false
+],
+"Google Cloud": [
+"google-cloud",
+false
+],
+"Goose": [
+"goose",
+true
+],
+"Grafana": [
+"grafana",
+false
+],
+"Grok": [
+"grok",
+true
+],
+"Hetzner": [
+"hetzner",
+false
+],
+"Homebrew": [
+"homebrew",
+false
+],
+"Hotjar": [
+"hotjar",
+false
+],
+"HubSpot": [
+"hubspot",
+false
+],
+"Hugging Face": [
+"hugging-face",
+true
+],
+"Intercom": [
+"intercom",
+true
+],
+"Java": [
+"java",
+false
+],
+"JetBrains": [
+"jetbrains",
+true
+],
+"Kubernetes": [
+"kubernetes",
+false
+],
+"LaunchDarkly": [
+"launchdarkly",
+true
+],
+"Let's Encrypt": [
+"let-s-encrypt",
+true
+],
+"Linear": [
+"linear",
+false
+],
+"LinkedIn": [
+"linkedin",
+false
+],
+"Linode": [
+"linode",
+false
+],
+"Meta": [
+"meta",
+false
+],
+"Microsoft": [
+"microsoft",
+false
+],
+"Mixpanel": [
+"mixpanel",
+false
+],
+"Mozilla": [
+"mozilla",
+true
+],
+"Netflix": [
+"netflix",
+false
+],
+"New Relic": [
+"new-relic",
+false
+],
+"Node.js": [
+"node-js",
+false
+],
+"NordVPN": [
+"nordvpn",
+false
+],
+"Notion": [
+"notion",
+false
+],
+"OVH": [
+"ovh",
+true
+],
+"Obsidian": [
+"obsidian",
+false
+],
+"Okta": [
+"okta",
+false
+],
+"Ollama": [
+"ollama",
+true
+],
+"OpenAI": [
+"openai",
+true
+],
+"OpenVPN": [
+"openvpn",
+false
+],
+"Oracle": [
+"oracle",
+false
+],
+"PayPal": [
+"paypal",
+true
+],
+"Perl": [
+"perl",
+false
+],
+"Perplexity": [
+"perplexity",
+false
+],
+"PostHog": [
+"posthog",
+true
+],
+"Proton": [
+"proton",
+false
+],
+"Python": [
+"python",
+false
+],
+"Railway": [
+"railway",
+true
+],
+"Reddit": [
+"reddit",
+false
+],
+"Ruby": [
+"ruby",
+false
+],
+"Rust": [
+"rust",
+true
+],
+"Sentry": [
+"sentry",
+true
+],
+"Shopify": [
+"shopify",
+false
+],
+"Signal": [
+"signal",
+false
+],
+"Slack": [
+"slack",
+false
+],
+"Spotify": [
+"spotify",
+false
+],
+"Stripe": [
+"stripe",
+false
+],
+"Supabase": [
+"supabase",
+false
+],
+"T-Mobile": [
+"t-mobile",
+false
+],
+"Tailscale": [
+"tailscale",
+true
+],
+"Telegram": [
+"telegram",
+false
+],
+"Terraform": [
+"terraform",
+false
+],
+"TikTok": [
+"tiktok",
+true
+],
+"Twilio": [
+"twilio",
+false
+],
+"Twitch": [
+"twitch",
+false
+],
+"Vercel": [
+"vercel",
+true
+],
+"Verizon": [
+"verizon",
+false
+],
+"Vodafone": [
+"vodafone",
+false
+],
+"Vultr": [
+"vultr",
+false
+],
+"WhatsApp": [
+"whatsapp",
+false
+],
+"Wikipedia": [
+"wikipedia",
+true
+],
+"Windsurf": [
+"windsurf",
+true
+],
+"WireGuard": [
+"wireguard",
+true
+],
+"X": [
+"x",
+true
+],
+"Yandex": [
+"yandex",
+false
+],
+"Yarn": [
+"yarn",
+false
+],
+"YouTube": [
+"youtube",
+false
+],
+"Zoom": [
+"zoom",
+false
+],
+"curl": [
+"curl",
+true
+],
+"npm": [
+"npm",
+false
+],
+"opencode": [
+"opencode",
+true
+],
+"pnpm": [
+"pnpm",
+false
+],
+"xAI": [
+"xai",
+true
+]
+}

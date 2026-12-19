@@ -1,0 +1,1690 @@
+{
+"1drv.com": [
+"Microsoft",
+"sync"
+],
+"1password.com": [
+"1Password",
+"sync"
+],
+"1passwordservices.com": [
+"1Password",
+"sync"
+],
+"2mdn.net": [
+"Google",
+"ads"
+],
+"2o7.net": [
+"Adobe",
+"analytics"
+],
+"aaplimg.com": [
+"Apple",
+"web"
+],
+"accounts.google.com": [
+"Google",
+"signin"
+],
+"adjust.com": [
+"Adjust",
+"analytics"
+],
+"adnxs.com": [
+"Microsoft",
+"ads"
+],
+"ads-api.x.com": [
+"X",
+"ads"
+],
+"ads-twitter.com": [
+"X",
+"ads"
+],
+"ads.linkedin.com": [
+"LinkedIn",
+"ads"
+],
+"ads.microsoft.com": [
+"Microsoft",
+"ads"
+],
+"ads.tiktok.com": [
+"TikTok",
+"ads"
+],
+"adservice.google.com": [
+"Google",
+"ads"
+],
+"adsrvr.org": [
+"The Trade Desk",
+"ads"
+],
+"agilebits.com": [
+"1Password",
+"sync"
+],
+"aiplatform.googleapis.com": [
+"Google",
+"ai"
+],
+"akamai.net": [
+"Akamai",
+"web"
+],
+"akamaiedge.net": [
+"Akamai",
+"web"
+],
+"akamaized.net": [
+"Akamai",
+"web"
+],
+"alb.reddit.com": [
+"Reddit",
+"ads"
+],
+"amazon-adsystem.com": [
+"Amazon",
+"ads"
+],
+"amazon.com": [
+"Amazon",
+"web"
+],
+"amazonaws.com": [
+"Amazon Web Services",
+"web"
+],
+"amplitude.com": [
+"Amplitude",
+"analytics"
+],
+"an.facebook.com": [
+"Meta",
+"ads"
+],
+"analytics.apple.com": [
+"Apple",
+"analytics"
+],
+"analytics.google.com": [
+"Google",
+"analytics"
+],
+"analytics.tiktok.com": [
+"TikTok",
+"ads"
+],
+"analytics.twitter.com": [
+"X",
+"ads"
+],
+"android.clients.google.com": [
+"Google",
+"push"
+],
+"anthropic.com": [
+"Anthropic",
+"ai"
+],
+"api-glb-aps.smoot.apple.com": [
+"Apple",
+"siri"
+],
+"api.anthropic.com": [
+"Anthropic",
+"ai"
+],
+"app-measurement.com": [
+"Google",
+"analytics"
+],
+"appcenter.ms": [
+"HockeyApp",
+"crash"
+],
+"apple-cloudkit.com": [
+"Apple",
+"sync"
+],
+"apple-dns.net": [
+"Apple",
+"web"
+],
+"apple.com": [
+"Apple",
+"web"
+],
+"appleid.apple.com": [
+"Apple",
+"signin"
+],
+"applicationinsights.azure.com": [
+"Microsoft",
+"analytics"
+],
+"appsflyer.com": [
+"AppsFlyer",
+"analytics"
+],
+"appsflyersdk.com": [
+"AppsFlyer",
+"analytics"
+],
+"atlassian.com": [
+"Atlassian",
+"code"
+],
+"atlassian.net": [
+"Atlassian",
+"code"
+],
+"audio.itunes.apple.com": [
+"Apple",
+"media"
+],
+"aus5.mozilla.org": [
+"Mozilla",
+"updates"
+],
+"auth0.com": [
+"Auth0",
+"signin"
+],
+"authkit.app": [
+"WorkOS",
+"signin"
+],
+"azure.com": [
+"Microsoft",
+"web"
+],
+"azureedge.net": [
+"Microsoft",
+"web"
+],
+"b5x.net": [
+"1Password",
+"sync"
+],
+"bag.itunes.apple.com": [
+"Apple",
+"updates"
+],
+"bard.google.com": [
+"Google",
+"ai"
+],
+"bat.bing.com": [
+"Microsoft",
+"ads"
+],
+"bing.com": [
+"Microsoft",
+"web"
+],
+"bitbucket.org": [
+"Atlassian",
+"code"
+],
+"bitwarden.com": [
+"Bitwarden",
+"sync"
+],
+"branch.io": [
+"Branch",
+"analytics"
+],
+"brave.com": [
+"Brave",
+"web"
+],
+"bravesoftware.com": [
+"Brave",
+"web"
+],
+"brew.sh": [
+"Homebrew",
+"code"
+],
+"browser-intake-datadoghq.com": [
+"Datadog",
+"analytics"
+],
+"browser.events.data.msn.com": [
+"Microsoft",
+"analytics"
+],
+"bugsnag.com": [
+"Bugsnag",
+"crash"
+],
+"caldav.icloud.com": [
+"Apple",
+"mail"
+],
+"calendar-pa.googleapis.com": [
+"Google",
+"mail"
+],
+"calendar.google.com": [
+"Google",
+"mail"
+],
+"cdn-apple.com": [
+"Apple",
+"web"
+],
+"cdninstagram.com": [
+"Meta",
+"social"
+],
+"chat.google.com": [
+"Google",
+"messages"
+],
+"chatgpt.com": [
+"OpenAI",
+"ai"
+],
+"chrome.cloudflare-dns.com": [
+"Cloudflare",
+"dns"
+],
+"clarity.ms": [
+"Microsoft",
+"analytics"
+],
+"claude.ai": [
+"Anthropic",
+"ai"
+],
+"claude.com": [
+"Anthropic",
+"ai"
+],
+"claudeusercontent.com": [
+"Anthropic",
+"ai"
+],
+"clerk.com": [
+"Clerk",
+"signin"
+],
+"clerk.dev": [
+"Clerk",
+"signin"
+],
+"clientmetrics-pa.googleapis.com": [
+"Google",
+"analytics"
+],
+"clients2.google.com": [
+"Google",
+"updates"
+],
+"clients2.googleusercontent.com": [
+"Google",
+"updates"
+],
+"cloudcode-pa.googleapis.com": [
+"Google",
+"ai"
+],
+"cloudflare-dns.com": [
+"Cloudflare",
+"dns"
+],
+"cloudflare.com": [
+"Cloudflare",
+"web"
+],
+"cloudflareinsights.com": [
+"Cloudflare",
+"analytics"
+],
+"cloudfront.net": [
+"Amazon",
+"web"
+],
+"codeium.com": [
+"Codeium",
+"ai"
+],
+"cohere.ai": [
+"Cohere",
+"ai"
+],
+"cohere.com": [
+"Cohere",
+"ai"
+],
+"connect.facebook.net": [
+"Meta",
+"ads"
+],
+"copilot-proxy.githubusercontent.com": [
+"GitHub",
+"ai"
+],
+"copilot.microsoft.com": [
+"Microsoft",
+"ai"
+],
+"courier.push.apple.com": [
+"Apple",
+"push"
+],
+"crashlytics.com": [
+"Google",
+"crash"
+],
+"crashlyticsreports-pa.googleapis.com": [
+"Google",
+"analytics"
+],
+"crashpad.google.com": [
+"Google",
+"crash"
+],
+"crates.io": [
+"Rust",
+"code"
+],
+"criteo.com": [
+"Criteo",
+"ads"
+],
+"criteo.net": [
+"Criteo",
+"ads"
+],
+"crl.apple.com": [
+"Apple",
+"safety"
+],
+"cursor.com": [
+"Cursor",
+"ai"
+],
+"cursor.sh": [
+"Cursor",
+"ai"
+],
+"cursorapi.com": [
+"Cursor",
+"ai"
+],
+"daily-cloudcode-pa.googleapis.com": [
+"Google",
+"ai"
+],
+"datadoghq.com": [
+"Datadog",
+"analytics"
+],
+"datadoghq.eu": [
+"Datadog",
+"analytics"
+],
+"dc.services.visualstudio.com": [
+"Microsoft",
+"analytics"
+],
+"deepseek.com": [
+"DeepSeek",
+"ai"
+],
+"dejavu.apple.com": [
+"Apple",
+"siri"
+],
+"delivery.mp.microsoft.com": [
+"Microsoft",
+"updates"
+],
+"demdex.net": [
+"Adobe",
+"analytics"
+],
+"dictation.apple.com": [
+"Apple",
+"siri"
+],
+"digicert.com": [
+"DigiCert",
+"safety"
+],
+"discord.com": [
+"Discord",
+"messages"
+],
+"discord.gg": [
+"Discord",
+"messages"
+],
+"discord.media": [
+"Discord",
+"messages"
+],
+"discordapp.com": [
+"Discord",
+"messages"
+],
+"discordapp.net": [
+"Discord",
+"messages"
+],
+"dl.google.com": [
+"Google",
+"updates"
+],
+"dns.google": [
+"Google",
+"dns"
+],
+"dns.quad9.net": [
+"Quad9",
+"dns"
+],
+"docker.com": [
+"Docker",
+"code"
+],
+"docker.io": [
+"Docker",
+"code"
+],
+"docs.google.com": [
+"Google",
+"sync"
+],
+"doubleclick.net": [
+"Google",
+"ads"
+],
+"download.mozilla.org": [
+"Mozilla",
+"updates"
+],
+"drive.google.com": [
+"Google",
+"sync"
+],
+"drive.googleapis.com": [
+"Google",
+"sync"
+],
+"dropbox.com": [
+"Dropbox",
+"sync"
+],
+"dropboxapi.com": [
+"Dropbox",
+"sync"
+],
+"dropboxusercontent.com": [
+"Dropbox",
+"sync"
+],
+"dsp-api.moloco.com": [
+"Moloco",
+"ads"
+],
+"edgedl.me.gvt1.com": [
+"Google",
+"updates"
+],
+"elevenlabs.io": [
+"ElevenLabs",
+"ai"
+],
+"ess.apple.com": [
+"Apple",
+"messages"
+],
+"events.data.microsoft.com": [
+"Microsoft",
+"analytics"
+],
+"events.reddit.com": [
+"Reddit",
+"ads"
+],
+"evernote.com": [
+"Evernote",
+"sync"
+],
+"exafunction.com": [
+"Codeium",
+"ai"
+],
+"facebook.com": [
+"Meta",
+"social"
+],
+"facetime.apple.com": [
+"Apple",
+"messages"
+],
+"fastly-edge.com": [
+"Fastly",
+"web"
+],
+"fastly.net": [
+"Fastly",
+"web"
+],
+"fastmail.com": [
+"Fastmail",
+"mail"
+],
+"fbcdn.net": [
+"Meta",
+"social"
+],
+"fcm.googleapis.com": [
+"Google",
+"push"
+],
+"featureassets.org": [
+"Statsig",
+"analytics"
+],
+"figma.com": [
+"Figma",
+"code"
+],
+"figma.site": [
+"Figma",
+"code"
+],
+"firebaselogging-pa.googleapis.com": [
+"Google",
+"analytics"
+],
+"firebaselogging.googleapis.com": [
+"Google",
+"analytics"
+],
+"firefox.com": [
+"Mozilla",
+"web"
+],
+"fullstory.com": [
+"FullStory",
+"analytics"
+],
+"fus-mlc.labs.jb.gg": [
+"JetBrains",
+"analytics"
+],
+"gateway.icloud.com": [
+"Apple",
+"sync"
+],
+"gdmf.apple.com": [
+"Apple",
+"updates"
+],
+"gemini.google.com": [
+"Google",
+"ai"
+],
+"generativelanguage.googleapis.com": [
+"Google",
+"ai"
+],
+"geolocation.googleapis.com": [
+"Google",
+"location"
+],
+"ggpht.com": [
+"Google",
+"web"
+],
+"ghcr.io": [
+"GitHub",
+"code"
+],
+"github.com": [
+"GitHub",
+"code"
+],
+"githubapp.com": [
+"GitHub",
+"code"
+],
+"githubcopilot.com": [
+"GitHub",
+"ai"
+],
+"githubusercontent.com": [
+"GitHub",
+"code"
+],
+"gitlab.com": [
+"GitLab",
+"code"
+],
+"globalsign.com": [
+"GlobalSign",
+"safety"
+],
+"globalsign.net": [
+"GlobalSign",
+"safety"
+],
+"gmail.com": [
+"Google",
+"mail"
+],
+"gmail.googleapis.com": [
+"Google",
+"mail"
+],
+"golang.org": [
+"Go",
+"code"
+],
+"google-analytics.com": [
+"Google",
+"analytics"
+],
+"google.com": [
+"Google",
+"web"
+],
+"googleadservices.com": [
+"Google",
+"ads"
+],
+"googleapis.com": [
+"Google",
+"web"
+],
+"googlesyndication.com": [
+"Google",
+"ads"
+],
+"googletagmanager.com": [
+"Google",
+"analytics"
+],
+"googleusercontent.com": [
+"Google",
+"web"
+],
+"googlevideo.com": [
+"Google",
+"media"
+],
+"goproxy.io": [
+"Go",
+"code"
+],
+"grafana.net": [
+"Grafana",
+"analytics"
+],
+"grok.com": [
+"xAI",
+"ai"
+],
+"groq.com": [
+"Groq",
+"ai"
+],
+"gs-loc.apple.com": [
+"Apple",
+"location"
+],
+"gsa.apple.com": [
+"Apple",
+"signin"
+],
+"gsp-ssl.ls.apple.com": [
+"Apple",
+"location"
+],
+"gspe1-ssl.ls.apple.com": [
+"Apple",
+"location"
+],
+"gstatic.com": [
+"Google",
+"web"
+],
+"guzzoni.apple.com": [
+"Apple",
+"siri"
+],
+"gvt1.com": [
+"Google",
+"updates"
+],
+"gvt2.com": [
+"Google",
+"web"
+],
+"heap.io": [
+"Heap",
+"analytics"
+],
+"heapanalytics.com": [
+"Heap",
+"analytics"
+],
+"hf.co": [
+"Hugging Face",
+"ai"
+],
+"hls.itunes.apple.com": [
+"Apple",
+"media"
+],
+"hockeyapp.net": [
+"HockeyApp",
+"crash"
+],
+"honeycomb.io": [
+"Honeycomb",
+"analytics"
+],
+"hotjar.com": [
+"Hotjar",
+"analytics"
+],
+"hotjar.io": [
+"Hotjar",
+"analytics"
+],
+"hs-analytics.net": [
+"HubSpot",
+"analytics"
+],
+"hsforms.com": [
+"HubSpot",
+"analytics"
+],
+"hubspot.com": [
+"HubSpot",
+"analytics"
+],
+"huggingface.co": [
+"Hugging Face",
+"ai"
+],
+"iadsdk.apple.com": [
+"Apple",
+"analytics"
+],
+"icloud-content.com": [
+"Apple",
+"sync"
+],
+"icloud.com": [
+"Apple",
+"sync"
+],
+"identity.apple.com": [
+"Apple",
+"messages"
+],
+"identitytoolkit.googleapis.com": [
+"Google",
+"signin"
+],
+"idmsa.apple.com": [
+"Apple",
+"signin"
+],
+"imap.gmail.com": [
+"Google",
+"mail"
+],
+"imap.mail.me.com": [
+"Apple",
+"mail"
+],
+"init.itunes.apple.com": [
+"Apple",
+"updates"
+],
+"instagram.com": [
+"Meta",
+"social"
+],
+"intercom.io": [
+"Intercom",
+"analytics"
+],
+"intercomcdn.com": [
+"Intercom",
+"analytics"
+],
+"itunes.apple.com": [
+"Apple",
+"updates"
+],
+"jetbrains.com": [
+"JetBrains",
+"code"
+],
+"launchdarkly.com": [
+"LaunchDarkly",
+"analytics"
+],
+"lencr.org": [
+"Let's Encrypt",
+"safety"
+],
+"licdn.com": [
+"LinkedIn",
+"social"
+],
+"linear.app": [
+"Linear",
+"code"
+],
+"linkedin.com": [
+"LinkedIn",
+"social"
+],
+"live.com": [
+"Microsoft",
+"web"
+],
+"login.live.com": [
+"Microsoft",
+"signin"
+],
+"login.microsoft.com": [
+"Microsoft",
+"signin"
+],
+"login.microsoftonline.com": [
+"Microsoft",
+"signin"
+],
+"logrocket.com": [
+"LogRocket",
+"analytics"
+],
+"lr-in.com": [
+"LogRocket",
+"analytics"
+],
+"lr-ingest.io": [
+"LogRocket",
+"analytics"
+],
+"ls.apple.com": [
+"Apple",
+"location"
+],
+"mail.google.com": [
+"Google",
+"mail"
+],
+"mail.me.com": [
+"Apple",
+"mail"
+],
+"maps.google.com": [
+"Google",
+"location"
+],
+"maps.googleapis.com": [
+"Google",
+"location"
+],
+"marketplace.visualstudio.com": [
+"Microsoft",
+"updates"
+],
+"mask-api.icloud.com": [
+"Apple",
+"dns"
+],
+"mask-h2.icloud.com": [
+"Apple",
+"dns"
+],
+"mask.icloud.com": [
+"Apple",
+"dns"
+],
+"media-amazon.com": [
+"Amazon",
+"web"
+],
+"meet.google.com": [
+"Google",
+"messages"
+],
+"messenger.com": [
+"Meta",
+"messages"
+],
+"mesu.apple.com": [
+"Apple",
+"updates"
+],
+"metrics.apple.com": [
+"Apple",
+"analytics"
+],
+"metrics.icloud.com": [
+"Apple",
+"analytics"
+],
+"microsoft.com": [
+"Microsoft",
+"web"
+],
+"mistral.ai": [
+"Mistral",
+"ai"
+],
+"mixpanel.com": [
+"Mixpanel",
+"analytics"
+],
+"mobile.events.data.microsoft.com": [
+"Microsoft",
+"analytics"
+],
+"moloco.com": [
+"Moloco",
+"ads"
+],
+"mozilla.cloudflare-dns.com": [
+"Cloudflare",
+"dns"
+],
+"mozilla.com": [
+"Mozilla",
+"web"
+],
+"mozilla.org": [
+"Mozilla",
+"web"
+],
+"msn.com": [
+"Microsoft",
+"web"
+],
+"mtalk.google.com": [
+"Google",
+"push"
+],
+"music.apple.com": [
+"Apple",
+"media"
+],
+"mxpnl.com": [
+"Mixpanel",
+"analytics"
+],
+"mzstatic.com": [
+"Apple",
+"updates"
+],
+"nel.cloudflare.com": [
+"Cloudflare",
+"analytics"
+],
+"netflix.com": [
+"Netflix",
+"media"
+],
+"newrelic.com": [
+"New Relic",
+"analytics"
+],
+"nextdns.io": [
+"NextDNS",
+"dns"
+],
+"nflxvideo.net": [
+"Netflix",
+"media"
+],
+"notion.com": [
+"Notion",
+"sync"
+],
+"notion.so": [
+"Notion",
+"sync"
+],
+"npmjs.com": [
+"npm",
+"code"
+],
+"npmjs.org": [
+"npm",
+"code"
+],
+"nr-data.net": [
+"New Relic",
+"analytics"
+],
+"oaistatic.com": [
+"OpenAI",
+"ai"
+],
+"oaiusercontent.com": [
+"OpenAI",
+"ai"
+],
+"oauth2.googleapis.com": [
+"Google",
+"signin"
+],
+"obsidian.md": [
+"Obsidian",
+"sync"
+],
+"ocsp.apple.com": [
+"Apple",
+"safety"
+],
+"ocsp2.apple.com": [
+"Apple",
+"safety"
+],
+"office.com": [
+"Microsoft",
+"web"
+],
+"office.net": [
+"Microsoft",
+"web"
+],
+"office365.com": [
+"Microsoft",
+"web"
+],
+"officecdn.microsoft.com": [
+"Microsoft",
+"updates"
+],
+"okta.com": [
+"Okta",
+"signin"
+],
+"omtrdc.net": [
+"Adobe",
+"analytics"
+],
+"one.one.one.one": [
+"Cloudflare",
+"dns"
+],
+"onedrive.com": [
+"Microsoft",
+"sync"
+],
+"onedrive.live.com": [
+"Microsoft",
+"sync"
+],
+"openai.com": [
+"OpenAI",
+"ai"
+],
+"openrouter.ai": [
+"OpenRouter",
+"ai"
+],
+"openx.net": [
+"OpenX",
+"ads"
+],
+"outbrain.com": [
+"Outbrain",
+"ads"
+],
+"outlook.com": [
+"Microsoft",
+"mail"
+],
+"outlook.live.com": [
+"Microsoft",
+"mail"
+],
+"outlook.office.com": [
+"Microsoft",
+"mail"
+],
+"outlook.office365.com": [
+"Microsoft",
+"mail"
+],
+"p-mmcs.icloud-content.com": [
+"Apple",
+"sync"
+],
+"pages.dev": [
+"Cloudflare",
+"web"
+],
+"paypal.com": [
+"PayPal",
+"pay"
+],
+"paypalobjects.com": [
+"PayPal",
+"pay"
+],
+"perplexity.ai": [
+"Perplexity",
+"ai"
+],
+"photos.google.com": [
+"Google",
+"sync"
+],
+"photoslibrary.googleapis.com": [
+"Google",
+"sync"
+],
+"pixel.facebook.com": [
+"Meta",
+"ads"
+],
+"pki.goog": [
+"Google",
+"safety"
+],
+"play.googleapis.com": [
+"Google",
+"analytics"
+],
+"posthog.com": [
+"PostHog",
+"analytics"
+],
+"pplx.ai": [
+"Perplexity",
+"ai"
+],
+"private-cloud-compute.apple.com": [
+"Apple",
+"ai"
+],
+"prodregistryv2.org": [
+"Statsig",
+"analytics"
+],
+"profile.ess.apple.com": [
+"Apple",
+"messages"
+],
+"proton.me": [
+"Proton",
+"mail"
+],
+"protonmail.com": [
+"Proton",
+"mail"
+],
+"pubmatic.com": [
+"PubMatic",
+"ads"
+],
+"push.apple.com": [
+"Apple",
+"push"
+],
+"push.services.mozilla.com": [
+"Mozilla",
+"push"
+],
+"px.ads.linkedin.com": [
+"LinkedIn",
+"ads"
+],
+"pypi.org": [
+"Python",
+"code"
+],
+"pythonhosted.org": [
+"Python",
+"code"
+],
+"quantcount.com": [
+"Quantcast",
+"ads"
+],
+"quantserve.com": [
+"Quantcast",
+"ads"
+],
+"r2.dev": [
+"Cloudflare",
+"web"
+],
+"railway.app": [
+"Railway",
+"code"
+],
+"railway.com": [
+"Railway",
+"code"
+],
+"raygun.io": [
+"Raygun",
+"crash"
+],
+"redd.it": [
+"Reddit",
+"social"
+],
+"reddit.com": [
+"Reddit",
+"social"
+],
+"redditmedia.com": [
+"Reddit",
+"social"
+],
+"rlcdn.com": [
+"LiveRamp",
+"ads"
+],
+"rollbar.com": [
+"Rollbar",
+"crash"
+],
+"rubiconproject.com": [
+"Magnite",
+"ads"
+],
+"rudderstack.com": [
+"RudderStack",
+"analytics"
+],
+"rust-lang.org": [
+"Rust",
+"code"
+],
+"safebrowsing.google.com": [
+"Google",
+"safety"
+],
+"safebrowsing.googleapis.com": [
+"Google",
+"safety"
+],
+"scdn.co": [
+"Spotify",
+"media"
+],
+"scorecardresearch.com": [
+"comScore",
+"ads"
+],
+"sectigo.com": [
+"Sectigo",
+"safety"
+],
+"securemetrics.apple.com": [
+"Apple",
+"analytics"
+],
+"securetoken.googleapis.com": [
+"Google",
+"signin"
+],
+"segment.com": [
+"Segment",
+"analytics"
+],
+"segment.io": [
+"Segment",
+"analytics"
+],
+"sentry-cdn.com": [
+"Sentry",
+"crash"
+],
+"sentry.io": [
+"Sentry",
+"crash"
+],
+"setup.icloud.com": [
+"Apple",
+"sync"
+],
+"sharepoint.com": [
+"Microsoft",
+"sync"
+],
+"signal.org": [
+"Signal",
+"messages"
+],
+"siri.apple.com": [
+"Apple",
+"siri"
+],
+"skype.com": [
+"Microsoft",
+"messages"
+],
+"slack-edge.com": [
+"Slack",
+"messages"
+],
+"slack-files.com": [
+"Slack",
+"messages"
+],
+"slack-imgs.com": [
+"Slack",
+"messages"
+],
+"slack-msgs.com": [
+"Slack",
+"messages"
+],
+"slack.com": [
+"Slack",
+"messages"
+],
+"slackb.com": [
+"Slack",
+"analytics"
+],
+"smartscreen-prod.microsoft.com": [
+"Microsoft",
+"safety"
+],
+"smartscreen.microsoft.com": [
+"Microsoft",
+"safety"
+],
+"smoot.apple.com": [
+"Apple",
+"siri"
+],
+"smtp.gmail.com": [
+"Google",
+"mail"
+],
+"smtp.mail.me.com": [
+"Apple",
+"mail"
+],
+"smtp.office365.com": [
+"Microsoft",
+"mail"
+],
+"snowplowanalytics.com": [
+"Snowplow",
+"analytics"
+],
+"sp.itunes.apple.com": [
+"Apple",
+"siri"
+],
+"spotify.com": [
+"Spotify",
+"media"
+],
+"spotifycdn.com": [
+"Spotify",
+"media"
+],
+"statsig.com": [
+"Statsig",
+"analytics"
+],
+"statsigapi.net": [
+"Statsig",
+"analytics"
+],
+"storage.live.com": [
+"Microsoft",
+"sync"
+],
+"stripe.com": [
+"Stripe",
+"pay"
+],
+"stripe.network": [
+"Stripe",
+"pay"
+],
+"sum.golang.org": [
+"Go",
+"code"
+],
+"swcdn.apple.com": [
+"Apple",
+"updates"
+],
+"swdist.apple.com": [
+"Apple",
+"updates"
+],
+"swscan.apple.com": [
+"Apple",
+"updates"
+],
+"sydney.bing.com": [
+"Microsoft",
+"ai"
+],
+"t.me": [
+"Telegram",
+"messages"
+],
+"taboola.com": [
+"Taboola",
+"ads"
+],
+"teams.cloud.microsoft": [
+"Microsoft",
+"messages"
+],
+"teams.live.com": [
+"Microsoft",
+"messages"
+],
+"teams.microsoft.com": [
+"Microsoft",
+"messages"
+],
+"telegram.org": [
+"Telegram",
+"messages"
+],
+"telemetry.microsoft.com": [
+"Microsoft",
+"analytics"
+],
+"threads.net": [
+"Meta",
+"social"
+],
+"tiktok.com": [
+"TikTok",
+"social"
+],
+"tiktokcdn.com": [
+"TikTok",
+"social"
+],
+"tiktokv.com": [
+"TikTok",
+"social"
+],
+"time.apple.com": [
+"Apple",
+"time"
+],
+"time.euro.apple.com": [
+"Apple",
+"time"
+],
+"ttvnw.net": [
+"Twitch",
+"media"
+],
+"tv.apple.com": [
+"Apple",
+"media"
+],
+"twimg.com": [
+"X",
+"social"
+],
+"twitch.tv": [
+"Twitch",
+"media"
+],
+"twitter.com": [
+"X",
+"social"
+],
+"update.code.visualstudio.com": [
+"Microsoft",
+"updates"
+],
+"update.googleapis.com": [
+"Google",
+"updates"
+],
+"update.microsoft.com": [
+"Microsoft",
+"updates"
+],
+"updates.cdn-apple.com": [
+"Apple",
+"updates"
+],
+"usertrust.com": [
+"Sectigo",
+"safety"
+],
+"valid.apple.com": [
+"Apple",
+"safety"
+],
+"vercel-insights.com": [
+"Vercel",
+"code"
+],
+"vercel.app": [
+"Vercel",
+"code"
+],
+"vercel.com": [
+"Vercel",
+"code"
+],
+"visualstudio.com": [
+"Microsoft",
+"web"
+],
+"vortex.data.microsoft.com": [
+"Microsoft",
+"analytics"
+],
+"vscode-cdn.net": [
+"Microsoft",
+"updates"
+],
+"watson.events.data.microsoft.com": [
+"Microsoft",
+"crash"
+],
+"watson.telemetry.microsoft.com": [
+"Microsoft",
+"crash"
+],
+"weather-data.apple.com": [
+"Apple",
+"location"
+],
+"weatherkit.apple.com": [
+"Apple",
+"location"
+],
+"whatsapp.com": [
+"Meta",
+"messages"
+],
+"whatsapp.net": [
+"Meta",
+"messages"
+],
+"whispersystems.org": [
+"Signal",
+"messages"
+],
+"wikimedia.org": [
+"Wikipedia",
+"web"
+],
+"wikipedia.org": [
+"Wikipedia",
+"web"
+],
+"windows.net": [
+"Microsoft",
+"web"
+],
+"windsurf.com": [
+"Codeium",
+"ai"
+],
+"workers.dev": [
+"Cloudflare",
+"web"
+],
+"workos.com": [
+"WorkOS",
+"signin"
+],
+"x.ai": [
+"xAI",
+"ai"
+],
+"x.com": [
+"X",
+"social"
+],
+"xp.apple.com": [
+"Apple",
+"analytics"
+],
+"youtube.com": [
+"Google",
+"media"
+],
+"youtubei.googleapis.com": [
+"Google",
+"media"
+],
+"ytimg.com": [
+"Google",
+"media"
+],
+"zoom.com": [
+"Zoom",
+"messages"
+],
+"zoom.us": [
+"Zoom",
+"messages"
+]
+}

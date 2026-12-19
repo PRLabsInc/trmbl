@@ -1,0 +1,764 @@
+use crate::apps::{AppClass, AppInfo, Signer};
+use crate::kinds::{Basis, Kind, Wire};
+use anyhow::{anyhow, Context, Result};
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{de::DeserializeOwned, Serialize};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+const SERVICE: &str = "trmbl";
+const ACCOUNT: &str = "Local database key";
+const EARLIER: &str = "earlier";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Watched<T> {
+    pub key: String,
+    pub value: T,
+    pub first: i64,
+    pub last: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Bucket {
+    pub hour: i64,
+    pub app: String,
+    pub process: String,
+    pub company: String,
+    pub host: String,
+    pub likely: String,
+    pub address: String,
+    pub port: u16,
+    pub udp: bool,
+    pub kind: Kind,
+    pub basis: Basis,
+    pub wire: Wire,
+    pub lan: bool,
+}
+
+impl Bucket {
+    pub fn server(&self) -> &str {
+        server_name(&self.host, &self.likely, &self.address)
+    }
+}
+
+pub fn server_name<'a>(host: &'a str, likely: &'a str, address: &'a str) -> &'a str {
+    match (host.is_empty(), likely.is_empty(), address.is_empty()) {
+        (false, _, _) => host,
+        (_, false, _) => likely,
+        (_, _, false) => address,
+        _ => "Many addresses at once",
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Send {
+    pub at: i64,
+    pub app: String,
+    pub process: String,
+    pub company: String,
+    pub host: String,
+    pub likely: String,
+    pub address: String,
+    pub port: u16,
+    pub udp: bool,
+    pub kind: Kind,
+    pub basis: Basis,
+    pub wire: Wire,
+    pub sent: i64,
+    pub received: i64,
+}
+
+impl Send {
+    pub fn server(&self) -> &str {
+        server_name(&self.host, &self.likely, &self.address)
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Amount {
+    pub sent: i64,
+    pub received: i64,
+    pub connections: i64,
+}
+
+impl std::ops::AddAssign for Amount {
+    fn add_assign(&mut self, o: Self) {
+        self.sent += o.sent;
+        self.received += o.received;
+        self.connections += o.connections;
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Finding {
+    pub at: i64,
+    pub app: String,
+    pub host: String,
+    pub company: String,
+    pub what: String,
+    pub place: String,
+    pub yours: bool,
+    pub encrypted: bool,
+    pub times: i64,
+}
+
+pub struct Store {
+    db: Connection,
+}
+
+pub fn data_dir() -> PathBuf {
+    if let Some(dir) = std::env::var_os("TRMBL_DATA_DIR") {
+        return PathBuf::from(dir);
+    }
+    dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("trmbl")
+}
+
+pub fn prepare_dir(dir: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(dir.join("icons"))?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+    Ok(())
+}
+
+fn database_key(dir: &Path) -> Result<String> {
+    if std::env::var_os("TRMBL_DATA_DIR").is_some() {
+        let file = dir.join("test.key");
+        if let Ok(key) = std::fs::read_to_string(&file) {
+            return Ok(key);
+        }
+        let key = fresh_key();
+        std::fs::write(&file, &key)?;
+        return Ok(key);
+    }
+    if crate::vault::exists(dir) {
+        return crate::vault::open(dir).ok_or_else(|| anyhow!("This Mac's security chip did not unlock trmbl's history. It may have been copied from another Mac."));
+    }
+    if crate::vault::ready() {
+        let key = fresh_key();
+        set_aside(dir)?;
+        crate::vault::keep(dir, &key)?;
+        return Ok(key);
+    }
+    keychain_key()
+}
+
+fn set_aside(dir: &Path) -> std::io::Result<()> {
+    if !dir.join("trmbl.db").exists() {
+        return Ok(());
+    }
+    let earlier = dir.join(EARLIER);
+    std::fs::create_dir_all(&earlier)?;
+    for end in ["", "-wal", "-shm"] {
+        let old = dir.join(format!("trmbl.db{end}"));
+        if old.exists() {
+            std::fs::rename(old, earlier.join(format!("trmbl.db{end}")))?;
+        }
+    }
+    Ok(())
+}
+
+fn keychain_key() -> Result<String> {
+    for service in [SERVICE] {
+        match security_framework::passwords::get_generic_password(service, ACCOUNT) {
+            Ok(bytes) => return Ok(String::from_utf8(bytes)?),
+            Err(e) if e.code() == -25300 => {}
+            Err(e) => return Err(anyhow!("The Keychain did not release trmbl's key: {e}")),
+        }
+    }
+    if crate::vault::ready() {
+        return Err(anyhow!("The Keychain no longer holds the key to your earlier history."));
+    }
+    let key = fresh_key();
+    security_framework::passwords::set_generic_password(SERVICE, ACCOUNT, key.as_bytes())?;
+    Ok(key)
+}
+
+fn fresh_key() -> String {
+    let bytes: [u8; 32] = rand::random();
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+impl Store {
+    pub fn open(dir: &Path) -> Result<Self> {
+        prepare_dir(dir)?;
+        let key = database_key(dir)?;
+        Self::open_at(&dir.join("trmbl.db"), &key)
+    }
+
+    pub fn has_earlier(dir: &Path) -> bool {
+        dir.join(EARLIER).join("trmbl.db").exists()
+    }
+
+    pub fn drop_earlier(dir: &Path) -> Result<()> {
+        std::fs::remove_dir_all(dir.join(EARLIER))?;
+        Ok(())
+    }
+
+    pub fn earlier_key() -> Result<String> {
+        keychain_key()
+    }
+
+    pub fn merge(&mut self, dir: &Path, key: &str) -> Result<()> {
+        let old = dir.join(EARLIER).join("trmbl.db");
+        drop(Self::open_at(&old, key)?);
+        self.db.execute("ATTACH DATABASE ?1 AS earlier KEY ?2", params![old.to_string_lossy(), format!("x'{key}'")])?;
+        let done = self.db.execute_batch(
+            "BEGIN;
+             INSERT OR IGNORE INTO main.apps SELECT * FROM earlier.apps;
+             INSERT INTO main.traffic SELECT * FROM earlier.traffic WHERE true
+                ON CONFLICT DO UPDATE SET sent = sent + excluded.sent, received = received + excluded.received, connections = connections + excluded.connections;
+             INSERT INTO main.sends (at, app, process, company, host, likely, address, port, udp, kind, basis, wire, sent, received)
+                SELECT at, app, process, company, host, likely, address, port, udp, kind, basis, wire, sent, received FROM earlier.sends;
+             INSERT INTO main.servers SELECT * FROM earlier.servers WHERE true ON CONFLICT DO UPDATE SET first = min(first, excluded.first);
+             INSERT OR IGNORE INTO main.okay SELECT * FROM earlier.okay;
+             INSERT INTO main.pulse SELECT * FROM earlier.pulse WHERE true ON CONFLICT DO UPDATE SET sent = sent + excluded.sent;
+             INSERT OR IGNORE INTO main.findings SELECT * FROM earlier.findings;
+             INSERT OR IGNORE INTO main.notes SELECT * FROM earlier.notes;
+             COMMIT;",
+        );
+        if done.is_err() {
+            let _ = self.db.execute_batch("ROLLBACK");
+        }
+        self.db.execute_batch("DETACH DATABASE earlier")?;
+        done?;
+        Self::drop_earlier(dir)
+    }
+
+    pub fn open_at(path: &Path, key: &str) -> Result<Self> {
+        let db = Connection::open(path)?;
+        db.pragma_update(None, "key", format!("x'{key}'"))?;
+        db.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
+            .context("The local database could not be unlocked")?;
+        db.pragma_update(None, "journal_mode", "wal")?;
+        db.pragma_update(None, "secure_delete", "on")?;
+        let old: bool = db.query_row(
+            "SELECT count(*) > 0 FROM sqlite_master WHERE name = 'traffic'",
+            [],
+            |r| r.get(0),
+        )? && db.query_row("SELECT count(*) = 0 FROM pragma_table_info('traffic') WHERE name = 'process'", [], |r| r.get(0))?;
+        if old {
+            db.execute_batch("ALTER TABLE traffic RENAME TO traffic_old; ALTER TABLE apps ADD COLUMN signer TEXT NOT NULL DEFAULT '';")?;
+        }
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS apps (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, class TEXT NOT NULL, path TEXT NOT NULL, bundle_id TEXT, via TEXT, signer TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS traffic (
+                hour INTEGER NOT NULL, app TEXT NOT NULL, process TEXT NOT NULL, company TEXT NOT NULL, host TEXT NOT NULL,
+                likely TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL, udp INTEGER NOT NULL, kind TEXT NOT NULL,
+                basis TEXT NOT NULL, wire TEXT NOT NULL, lan INTEGER NOT NULL,
+                sent INTEGER NOT NULL, received INTEGER NOT NULL, connections INTEGER NOT NULL,
+                PRIMARY KEY (hour, app, process, company, host, likely, address, port, udp, kind, basis, wire, lan)) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS sends (
+                id INTEGER PRIMARY KEY, at INTEGER NOT NULL, app TEXT NOT NULL, process TEXT NOT NULL, company TEXT NOT NULL,
+                host TEXT NOT NULL, likely TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL, udp INTEGER NOT NULL,
+                kind TEXT NOT NULL, basis TEXT NOT NULL, wire TEXT NOT NULL, sent INTEGER NOT NULL, received INTEGER NOT NULL);
+             CREATE INDEX IF NOT EXISTS sends_at ON sends (at);
+             CREATE TABLE IF NOT EXISTS servers (server TEXT PRIMARY KEY, first INTEGER NOT NULL) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS okay (server TEXT PRIMARY KEY) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS pulse (
+                minute INTEGER NOT NULL, app TEXT NOT NULL, sent INTEGER NOT NULL, PRIMARY KEY (minute, app)) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS findings (
+                app TEXT NOT NULL, host TEXT NOT NULL, what TEXT NOT NULL, place TEXT NOT NULL, encrypted INTEGER NOT NULL,
+                company TEXT NOT NULL, yours INTEGER NOT NULL,
+                at INTEGER NOT NULL, times INTEGER NOT NULL,
+                PRIMARY KEY (app, host, what, place, encrypted)) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS notes (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS removals (
+                id INTEGER PRIMARY KEY, broker TEXT NOT NULL, kind TEXT NOT NULL, url TEXT NOT NULL, status TEXT NOT NULL,
+                sent_at INTEGER, follow_up_at INTEGER, updated_at INTEGER NOT NULL, UNIQUE (broker, kind, url));
+             CREATE TABLE IF NOT EXISTS removal_events (
+                id INTEGER PRIMARY KEY, removal INTEGER NOT NULL REFERENCES removals (id) ON DELETE CASCADE,
+                at INTEGER NOT NULL, note TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS breaches (
+                id INTEGER PRIMARY KEY, name TEXT NOT NULL, site TEXT NOT NULL, date TEXT NOT NULL, stealer INTEGER NOT NULL,
+                classes TEXT NOT NULL, done TEXT NOT NULL, added_at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS notices (
+                key TEXT PRIMARY KEY, area TEXT NOT NULL, level TEXT NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL,
+                todo TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, okay INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS watched (
+                kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL,
+                PRIMARY KEY (kind, key)) WITHOUT ROWID;",
+        )?;
+        if old {
+            db.execute_batch(
+                "INSERT OR IGNORE INTO traffic SELECT hour, app, '', company, host, '', address, port, 0, kind, basis, 'unseen', lan,
+                 sent, received, connections FROM traffic_old;
+                 DROP TABLE traffic_old;
+                 DELETE FROM notes WHERE key = 'profile';
+                 VACUUM;",
+            )?;
+        }
+        Ok(Self { db })
+    }
+
+    pub fn save_app(&self, app: &AppInfo) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO apps (id, name, class, path, bundle_id, via, signer) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT (id) DO UPDATE SET name = ?2, class = ?3, path = ?4, bundle_id = ?5, via = coalesce(?6, via), signer = ?7",
+            params![app.id, app.name, app.class.id(), app.path, app.bundle_id, app.via, app.signer.text()],
+        )?;
+        Ok(())
+    }
+
+    pub fn apps(&self) -> Result<HashMap<String, AppInfo>> {
+        let mut q = self.db.prepare("SELECT id, name, class, path, bundle_id, via, signer FROM apps")?;
+        let rows = q.query_map([], |r| {
+            Ok(AppInfo {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                class: AppClass::from_id(&r.get::<_, String>(2)?),
+                path: r.get(3)?,
+                bundle_id: r.get(4)?,
+                via: r.get(5)?,
+                signer: Signer::from_text(&r.get::<_, String>(6)?),
+            })
+        })?;
+        Ok(rows.filter_map(|r| r.ok()).map(|a| (a.id.clone(), a)).collect())
+    }
+
+    pub fn add_traffic(&mut self, rows: &HashMap<Bucket, Amount>, pulses: &HashMap<(i64, String), i64>, sends: &[Send]) -> Result<()> {
+        let tx = self.db.transaction()?;
+        {
+            let mut q = tx.prepare_cached(
+                "INSERT INTO traffic VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                 ON CONFLICT DO UPDATE SET sent = sent + ?14, received = received + ?15, connections = connections + ?16",
+            )?;
+            for (b, a) in rows {
+                q.execute(params![
+                    b.hour, b.app, b.process, b.company, b.host, b.likely, b.address, b.port, b.udp, b.kind.id(), b.basis.id(),
+                    b.wire.id(), b.lan, a.sent, a.received, a.connections
+                ])?;
+            }
+            let mut q = tx.prepare_cached("INSERT INTO pulse VALUES (?1, ?2, ?3) ON CONFLICT DO UPDATE SET sent = sent + ?3")?;
+            for ((minute, app), sent) in pulses {
+                q.execute(params![minute, app, sent])?;
+            }
+            let mut q = tx.prepare_cached(
+                "INSERT INTO sends (at, app, process, company, host, likely, address, port, udp, kind, basis, wire, sent, received)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+            )?;
+            let mut first = tx.prepare_cached("INSERT OR IGNORE INTO servers VALUES (?1, ?2)")?;
+            for s in sends {
+                q.execute(params![
+                    s.at, s.app, s.process, s.company, s.host, s.likely, s.address, s.port, s.udp, s.kind.id(), s.basis.id(),
+                    s.wire.id(), s.sent, s.received
+                ])?;
+                first.execute(params![s.server(), s.at])?;
+            }
+            tx.execute("DELETE FROM traffic WHERE sent <= 0 AND received <= 0 AND connections <= 0", [])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn traffic_since(&self, hour: i64) -> Result<Vec<(Bucket, Amount)>> {
+        self.traffic_in(hour, i64::MAX)
+    }
+
+    pub fn traffic_in(&self, hour: i64, until: i64) -> Result<Vec<(Bucket, Amount)>> {
+        let mut q = self.db.prepare(
+            "SELECT app, process, company, host, likely, address, port, udp, kind, basis, wire, lan, sum(sent), sum(received),
+             sum(connections), max(hour) FROM traffic WHERE hour >= ?1 AND hour < ?2
+             GROUP BY app, process, company, host, likely, address, port, udp, kind, basis, wire, lan",
+        )?;
+        let rows = q.query_map([hour, until], |r| {
+            let kind: String = r.get(8)?;
+            let basis: String = r.get(9)?;
+            let wire: String = r.get(10)?;
+            Ok((
+                Bucket {
+                    hour: r.get(15)?,
+                    app: r.get(0)?,
+                    process: r.get(1)?,
+                    company: r.get(2)?,
+                    host: r.get(3)?,
+                    likely: r.get(4)?,
+                    address: r.get(5)?,
+                    port: r.get(6)?,
+                    udp: r.get(7)?,
+                    kind: Kind::from_id(&kind).unwrap_or(Kind::Encrypted),
+                    basis: Basis::from_id(&basis),
+                    wire: Wire::from_id(&wire),
+                    lan: r.get(11)?,
+                },
+                Amount { sent: r.get(12)?, received: r.get(13)?, connections: r.get(14)? },
+            ))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn sends_since(&self, at: i64, most: usize) -> Result<Vec<Send>> {
+        self.sends_in(at, i64::MAX, most)
+    }
+
+    pub fn sends_in(&self, at: i64, until: i64, most: usize) -> Result<Vec<Send>> {
+        let mut q = self.db.prepare(
+            "SELECT at, app, process, company, host, likely, address, port, udp, kind, basis, wire, sent, received
+             FROM sends WHERE at >= ?1 AND at < ?3 ORDER BY id DESC LIMIT ?2",
+        )?;
+        let rows = q.query_map(params![at, most as i64, until], |r| {
+            let kind: String = r.get(9)?;
+            let basis: String = r.get(10)?;
+            let wire: String = r.get(11)?;
+            Ok(Send {
+                at: r.get(0)?,
+                app: r.get(1)?,
+                process: r.get(2)?,
+                company: r.get(3)?,
+                host: r.get(4)?,
+                likely: r.get(5)?,
+                address: r.get(6)?,
+                port: r.get(7)?,
+                udp: r.get(8)?,
+                kind: Kind::from_id(&kind).unwrap_or(Kind::Encrypted),
+                basis: Basis::from_id(&basis),
+                wire: Wire::from_id(&wire),
+                sent: r.get(12)?,
+                received: r.get(13)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn first_seen(&self) -> Result<HashMap<String, i64>> {
+        let mut q = self.db.prepare("SELECT server, first FROM servers")?;
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn okayed(&self) -> Result<std::collections::HashSet<String>> {
+        let mut q = self.db.prepare("SELECT server FROM okay")?;
+        let rows = q.query_map([], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn set_okay(&self, server: &str, okay: bool) -> Result<()> {
+        let sql = if okay { "INSERT OR IGNORE INTO okay VALUES (?1)" } else { "DELETE FROM okay WHERE server = ?1" };
+        self.db.execute(sql, [server])?;
+        Ok(())
+    }
+
+    pub fn apps_online(&self) -> Result<Vec<(String, i64)>> {
+        let mut q = self.db.prepare("SELECT app, min(hour) FROM traffic WHERE lan = 0 AND app != '' GROUP BY app")?;
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    pub fn used_since(&self, hour: i64) -> Result<(i64, i64)> {
+        let vpn = crate::kinds::Kind::Vpn.id();
+        Ok(self.db.query_row(
+            "SELECT coalesce(sum(sent), 0), coalesce(sum(received), 0) FROM traffic WHERE hour >= ?1 AND lan = 0 AND kind != ?2",
+            params![hour, vpn],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?)
+    }
+
+    pub fn used_by_day(&self, hour: i64) -> Result<Vec<(i64, i64, i64)>> {
+        let vpn = crate::kinds::Kind::Vpn.id();
+        let mut q = self.db.prepare("SELECT hour, sum(sent), sum(received) FROM traffic WHERE hour >= ?1 AND lan = 0 AND kind != ?2 GROUP BY hour ORDER BY hour")?;
+        let rows = q.query_map(params![hour, vpn], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn pulses_since(&self, minute: i64) -> Result<Vec<(i64, String, i64)>> {
+        let mut q = self.db.prepare("SELECT minute, app, sent FROM pulse WHERE minute >= ?1 ORDER BY minute")?;
+        let rows = q.query_map([minute], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn add_finding(&self, f: &Finding) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO findings (app, host, what, place, encrypted, company, yours, at, times)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT DO UPDATE SET at = ?8, times = times + ?9, yours = max(yours, ?7)",
+            params![f.app, f.host, f.what, f.place, f.encrypted, f.company, f.yours, f.at, f.times],
+        )?;
+        Ok(())
+    }
+
+    pub fn findings(&self) -> Result<Vec<Finding>> {
+        let mut q = self.db.prepare(
+            "SELECT at, app, host, company, what, place, yours, encrypted, times FROM findings
+             ORDER BY at DESC LIMIT 2000",
+        )?;
+        let rows = q.query_map([], |r| {
+            Ok(Finding {
+                at: r.get(0)?,
+                app: r.get(1)?,
+                host: r.get(2)?,
+                company: r.get(3)?,
+                what: r.get(4)?,
+                place: r.get(5)?,
+                yours: r.get(6)?,
+                encrypted: r.get(7)?,
+                times: r.get(8)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn seen_addresses(&self) -> Result<Vec<crate::blocks::Seen>> {
+        let mut q = self.db.prepare("SELECT DISTINCT host, likely, address, company FROM traffic WHERE lan = 0 AND address != ''")?;
+        let rows = q.query_map([], |r| {
+            let (host, likely, address, company): (String, String, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
+            Ok(crate::blocks::Seen { server: server_name(&host, &likely, &address).to_string(), company, address })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn note<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
+        let text: Option<String> =
+            self.db.query_row("SELECT value FROM notes WHERE key = ?1", [key], |r| r.get(0)).optional().ok().flatten();
+        serde_json::from_str(&text?).ok()
+    }
+
+    pub fn set_note<T: Serialize>(&self, key: &str, value: &T) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO notes VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2",
+            params![key, serde_json::to_string(value)?],
+        )?;
+        Ok(())
+    }
+
+    pub fn save_notice(&self, n: &crate::notices::Notice) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO notices (key, area, level, title, detail, todo, first, last) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT (key) DO UPDATE SET area = ?2, level = ?3, title = ?4, detail = ?5, todo = ?6, first = min(first, ?7), last = max(last, ?8)",
+            params![n.key, n.area.name(), crate::notices::level_name(n.level), n.title, n.detail, n.todo, n.first, n.last],
+        )?;
+        Ok(())
+    }
+
+    pub fn notices(&self) -> Result<Vec<crate::notices::Notice>> {
+        let mut q = self.db.prepare("SELECT key, area, level, title, detail, todo, first, last, okay FROM notices ORDER BY last DESC")?;
+        let rows = q.query_map([], |r| {
+            Ok(crate::notices::Notice {
+                key: r.get(0)?,
+                area: crate::notices::Area::from_name(&r.get::<_, String>(1)?),
+                level: crate::notices::level_from(&r.get::<_, String>(2)?),
+                title: r.get(3)?,
+                detail: r.get(4)?,
+                todo: r.get(5)?,
+                first: r.get(6)?,
+                last: r.get(7)?,
+                okay: r.get::<_, i64>(8)? != 0,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    pub fn okay_notice(&self, key: &str, okay: bool) -> Result<()> {
+        self.db.execute("UPDATE notices SET okay = ?2 WHERE key = ?1", params![key, okay as i64])?;
+        Ok(())
+    }
+
+    pub fn watched<T: DeserializeOwned>(&self, kind: &str) -> Result<Vec<Watched<T>>> {
+        let mut q = self.db.prepare("SELECT key, value, first, last FROM watched WHERE kind = ?1 ORDER BY first")?;
+        let rows = q.query_map([kind], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?)))?;
+        let mut out = vec![];
+        for row in rows {
+            let (key, value, first, last) = row?;
+            if let Ok(value) = serde_json::from_str(&value) {
+                out.push(Watched { key, value, first, last });
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn watch<T: Serialize>(&self, kind: &str, key: &str, value: &T, at: i64) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO watched (kind, key, value, first, last) VALUES (?1, ?2, ?3, ?4, ?4)
+             ON CONFLICT (kind, key) DO UPDATE SET value = ?3, last = max(last, ?4)",
+            params![kind, key, serde_json::to_string(value)?, at],
+        )?;
+        Ok(())
+    }
+
+    pub fn unwatch(&self, kind: &str, key: &str) -> Result<()> {
+        self.db.execute("DELETE FROM watched WHERE kind = ?1 AND key = ?2", params![kind, key])?;
+        Ok(())
+    }
+
+    pub fn prune(&self, oldest: i64) -> Result<()> {
+        self.db.execute("DELETE FROM notices WHERE last < ?1", [oldest])?;
+        self.db.execute("DELETE FROM watched WHERE kind IN ('outage', 'away') AND last < ?1", [oldest])?;
+        self.db.execute("DELETE FROM traffic WHERE hour < ?1", [oldest / 3600])?;
+        self.db.execute("DELETE FROM pulse WHERE minute < ?1", [oldest.max(jiff::Timestamp::now().as_second() - 8 * 86400) / 60])?;
+        self.db.execute("DELETE FROM findings WHERE at < ?1", [oldest])?;
+        self.db.execute("DELETE FROM sends WHERE at < ?1", [oldest.max(jiff::Timestamp::now().as_second() - 7 * 86400)])?;
+        self.db.execute("DELETE FROM sends WHERE id <= (SELECT max(id) - 400000 FROM sends)", [])?;
+        Ok(())
+    }
+
+    pub fn erase_traffic(&self) -> Result<()> {
+        self.db.execute_batch("DELETE FROM traffic; DELETE FROM pulse; DELETE FROM findings; DELETE FROM apps; DELETE FROM sends; DELETE FROM servers; DELETE FROM okay; DELETE FROM notices; DELETE FROM watched; DELETE FROM notes WHERE key IN ('startup_seen', 'remote_seen', 'online_seen'); VACUUM;")?;
+        Ok(())
+    }
+
+    pub fn erase_everything(&self) -> Result<()> {
+        self.erase_traffic()?;
+        self.db.execute_batch("DELETE FROM notes; DELETE FROM removal_events; DELETE FROM removals; DELETE FROM breaches; VACUUM;")?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+pub mod tests {
+    use super::*;
+
+    pub fn temp() -> Store {
+        let path = std::env::temp_dir().join(format!("trmbl-test-{}.db", rand::random::<u64>()));
+        Store::open_at(&path, &fresh_key()).unwrap()
+    }
+
+    #[test]
+    fn the_file_on_disk_is_unreadable_without_the_key() {
+        let path = std::env::temp_dir().join(format!("trmbl-test-{}.db", rand::random::<u64>()));
+        let key = fresh_key();
+        let store = Store::open_at(&path, &key).unwrap();
+        store.set_note("profile", &"ana@sample.test").unwrap();
+        drop(store);
+        let raw = std::fs::read(&path).unwrap();
+        assert!(!raw.starts_with(b"SQLite format 3"));
+        assert!(!raw.windows(15).any(|w| w == b"ana@sample.test"));
+        assert!(Store::open_at(&path, &fresh_key()).is_err());
+        assert_eq!(Store::open_at(&path, &key).unwrap().note::<String>("profile").unwrap(), "ana@sample.test");
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    #[ignore]
+    fn reads_a_large_history_quickly() {
+        let mut s = temp();
+        let mut rows = HashMap::new();
+        for i in 0..300_000i64 {
+            rows.insert(
+                Bucket {
+                    hour: i % 720,
+                    app: format!("app{}", i % 60),
+                    process: String::new(),
+                    company: format!("c{}", i % 900),
+                    host: String::new(),
+                    likely: String::new(),
+                    address: format!("10.{}.{}.{}", i % 7, i % 251, i % 241),
+                    port: 443,
+                    udp: false,
+                    kind: Kind::Web,
+                    basis: Basis::Name,
+                    wire: Wire::Tls,
+                    lan: false,
+                },
+                Amount { sent: 1, received: 1, connections: 1 },
+            );
+        }
+        s.add_traffic(&rows, &HashMap::new(), &[]).unwrap();
+        for since in [0, 600, 696, 719] {
+            let at = std::time::Instant::now();
+            let n = s.traffic_since(since).unwrap().len();
+            println!("since {since}: {n} rows in {:?}", at.elapsed());
+        }
+    }
+
+    #[test]
+    fn history_from_the_first_version_is_kept_and_the_profile_is_removed() {
+        let path = std::env::temp_dir().join(format!("trmbl-test-{}.db", rand::random::<u64>()));
+        let key = fresh_key();
+        {
+            let db = Connection::open(&path).unwrap();
+            db.pragma_update(None, "key", format!("x'{key}'")).unwrap();
+            db.execute_batch(
+                "CREATE TABLE apps (id TEXT PRIMARY KEY, name TEXT NOT NULL, class TEXT NOT NULL, path TEXT NOT NULL, bundle_id TEXT, via TEXT);
+                 CREATE TABLE traffic (hour INTEGER NOT NULL, app TEXT NOT NULL, company TEXT NOT NULL, host TEXT NOT NULL, address TEXT NOT NULL,
+                    port INTEGER NOT NULL, kind TEXT NOT NULL, basis TEXT NOT NULL, lan INTEGER NOT NULL, sent INTEGER NOT NULL,
+                    received INTEGER NOT NULL, connections INTEGER NOT NULL,
+                    PRIMARY KEY (hour, app, company, host, address, port, kind, basis, lan)) WITHOUT ROWID;
+                 CREATE TABLE findings (app TEXT NOT NULL, host TEXT NOT NULL, what TEXT NOT NULL, place TEXT NOT NULL, encrypted INTEGER NOT NULL,
+                    company TEXT NOT NULL, yours INTEGER NOT NULL, at INTEGER NOT NULL, times INTEGER NOT NULL,
+                    PRIMARY KEY (app, host, what, place, encrypted)) WITHOUT ROWID;
+                 CREATE TABLE notes (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 INSERT INTO notes VALUES ('profile', '{}'), ('keep_days', '7');
+                 INSERT INTO apps VALUES ('a', 'A', 'app', '/a', 'a', NULL);
+                 INSERT INTO traffic VALUES (5, 'a', 'Google', '', '', 443, 'web', 'name', 0, 10, 20, 1);",
+            )
+            .unwrap();
+        }
+        let mut s = Store::open_at(&path, &key).unwrap();
+        let rows = s.traffic_since(0).unwrap();
+        assert_eq!((rows.len(), rows[0].0.company.as_str(), rows[0].1.sent), (1, "Google", 10));
+        assert_eq!(s.note::<i64>("keep_days"), Some(7));
+        assert!(s.note::<serde_json::Value>("profile").is_none());
+        assert_eq!(s.apps().unwrap()["a"].signer, Signer::NotChecked);
+        s.add_traffic(&HashMap::new(), &HashMap::new(), &[]).unwrap();
+        drop(s);
+        assert_eq!(Store::open_at(&path, &key).unwrap().traffic_since(0).unwrap().len(), 1);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn earlier_history_is_set_aside_and_comes_back_whole() {
+        let dir = std::env::temp_dir().join(format!("trmbl-earlier-{}", rand::random::<u64>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (old_key, new_key) = ("ab".repeat(32), "cd".repeat(32));
+        {
+            let old = Store::open_at(&dir.join("trmbl.db"), &old_key).unwrap();
+            old.set_okay("a.sample.test", true).unwrap();
+            old.db.execute_batch("INSERT INTO servers VALUES ('a.sample.test', 5); INSERT INTO pulse VALUES (1, 'x', 10);").unwrap();
+        }
+        assert!(!Store::has_earlier(&dir));
+        set_aside(&dir).unwrap();
+        assert!(Store::has_earlier(&dir) && !dir.join("trmbl.db").exists());
+        let mut new = Store::open_at(&dir.join("trmbl.db"), &new_key).unwrap();
+        new.db.execute_batch("INSERT INTO servers VALUES ('a.sample.test', 9); INSERT INTO pulse VALUES (1, 'x', 4);").unwrap();
+        assert!(new.merge(&dir, &new_key).is_err());
+        assert!(Store::has_earlier(&dir));
+        new.merge(&dir, &old_key).unwrap();
+        assert!(!Store::has_earlier(&dir));
+        let first: i64 = new.db.query_row("SELECT first FROM servers", [], |r| r.get(0)).unwrap();
+        let sent: i64 = new.db.query_row("SELECT sent FROM pulse", [], |r| r.get(0)).unwrap();
+        assert_eq!((first, sent, new.okayed().unwrap().len()), (5, 14, 1));
+        set_aside(&dir.join("nothing")).unwrap();
+        drop(new);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+
+    #[test]
+    fn erasing_traffic_also_forgets_what_was_watched() {
+        let s = temp();
+        s.watch("startup", "/a.plist", &1, 1).unwrap();
+        s.set_note("startup_seen", &true).unwrap();
+        s.set_note("keep_days", &90i64).unwrap();
+        s.erase_traffic().unwrap();
+        assert!(s.watched::<i64>("startup").unwrap().is_empty());
+        assert_eq!(s.note::<bool>("startup_seen"), None);
+        assert_eq!(s.note::<i64>("keep_days"), Some(90));
+    }
+
+    #[test]
+    fn adds_and_moves_traffic() {
+        let mut s = temp();
+        let b = |company: &str| Bucket {
+            hour: 5,
+            app: "a".into(),
+            process: String::new(),
+            company: company.into(),
+            host: String::new(),
+            likely: String::new(),
+            address: String::new(),
+            port: 443,
+            udp: false,
+            kind: Kind::Web,
+            basis: Basis::Name,
+            wire: Wire::Tls,
+            lan: false,
+        };
+        let a = |sent, connections| Amount { sent, received: 0, connections };
+        s.add_traffic(&HashMap::from([(b("x"), a(10, 1))]), &HashMap::from([((1, "a".into()), 10)]), &[]).unwrap();
+        s.add_traffic(&HashMap::from([(b("x"), a(-10, -1)), (b("y"), a(10, 1))]), &HashMap::new(), &[]).unwrap();
+        let rows = s.traffic_since(0).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].0.company.as_str(), rows[0].1.sent), ("y", 10));
+        s.erase_everything().unwrap();
+        assert!(s.traffic_since(0).unwrap().is_empty());
+    }
+}

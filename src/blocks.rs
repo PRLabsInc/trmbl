@@ -1,0 +1,253 @@
+use ipnet::IpNet;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::net::IpAddr;
+use std::path::Path;
+
+pub const MOST: usize = 150_000;
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "name", rename_all = "snake_case")]
+pub enum Block {
+    Server(String),
+    Company(String),
+    Country(String),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Blocks {
+    pub on: BTreeSet<Block>,
+    pub profiles: BTreeMap<String, BTreeSet<Block>>,
+    pub profile: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Seen {
+    pub server: String,
+    pub company: String,
+    pub address: String,
+}
+
+impl Block {
+    pub fn name(&self) -> &str {
+        match self {
+            Block::Server(n) | Block::Company(n) | Block::Country(n) => n,
+        }
+    }
+
+    pub fn label(&self) -> String {
+        match self {
+            Block::Country(c) => format!("{} {c}", crate::owners::flag(c)),
+            other => other.name().to_string(),
+        }
+    }
+
+    pub fn what(&self) -> &'static str {
+        match self {
+            Block::Server(_) => "Server",
+            Block::Company(_) => "Company",
+            Block::Country(_) => "Country",
+        }
+    }
+
+    pub fn covers(&self, server: &str, company: &str, country: Option<&str>) -> bool {
+        match self {
+            Block::Server(n) => n == server,
+            Block::Company(c) => !c.is_empty() && c == company,
+            Block::Country(c) => country == Some(c.as_str()),
+        }
+    }
+}
+
+pub fn country_of(ip: IpAddr) -> Option<&'static str> {
+    crate::owners::network_of(ip).and_then(|n| n.country).or_else(|| crate::owners::block_country(ip))
+}
+
+pub fn spared(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(a) => {
+            let o = a.octets();
+            a.is_loopback() || a.is_private() || a.is_link_local() || a.is_multicast() || a.is_broadcast() || a.is_unspecified() || (o[0] == 100 && (64..128).contains(&o[1]))
+        }
+        IpAddr::V6(a) => {
+            let s = a.segments()[0];
+            a.is_loopback() || a.is_multicast() || a.is_unspecified() || (s & 0xfe00) == 0xfc00 || (s & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+fn country(name: &str) -> Vec<IpNet> {
+    static KEPT: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<String, Vec<IpNet>>>> = std::sync::OnceLock::new();
+    let kept = KEPT.get_or_init(Default::default);
+    if let Some(n) = kept.lock().ok().and_then(|k| k.get(name).cloned()) {
+        return n;
+    }
+    let made = crate::owners::country_nets(name);
+    if let Ok(mut k) = kept.lock() {
+        k.insert(name.to_string(), made.clone());
+    }
+    made
+}
+
+pub fn nets(on: &BTreeSet<Block>, seen: &[Seen]) -> Vec<IpNet> {
+    let mut hosts: Vec<IpNet> = vec![];
+    for s in seen {
+        let Ok(ip) = s.address.parse::<IpAddr>() else { continue };
+        let ip = ip.to_canonical();
+        if spared(ip) {
+            continue;
+        }
+        let country = country_of(ip);
+        if on.iter().any(|b| !matches!(b, Block::Country(_)) && b.covers(&s.server, &s.company, country)) {
+            hosts.push(IpNet::from(ip));
+        }
+    }
+    let mut wide: Vec<IpNet> = vec![];
+    for b in on {
+        if let Block::Country(c) = b {
+            wide.extend(country(c).into_iter().filter(|n| !spared(n.network())));
+        }
+    }
+    let hosts = IpNet::aggregate(&hosts);
+    let wide = IpNet::aggregate(&wide);
+    let have: BTreeSet<IpNet> = hosts.iter().copied().collect();
+    let mut out = hosts;
+    out.extend(wide.into_iter().filter(|w| !have.contains(w)));
+    out
+}
+
+pub fn too_many(nets: &[IpNet]) -> bool {
+    nets.len() > MOST
+}
+
+pub fn text(nets: &[IpNet]) -> String {
+    nets.iter().take(MOST).map(|n| match n {
+        IpNet::V4(v) if v.prefix_len() == 32 => v.addr().to_string(),
+        IpNet::V6(v) if v.prefix_len() == 128 => v.addr().to_string(),
+        other => other.to_string(),
+    }).collect::<Vec<_>>().join("\n")
+}
+
+pub fn file(dir: &Path) -> std::path::PathBuf {
+    dir.join("blocks.txt")
+}
+
+pub fn write(dir: &Path, body: &str) -> std::io::Result<bool> {
+    let path = file(dir);
+    let body = if body.is_empty() { String::new() } else { format!("{body}\n") };
+    if std::fs::read_to_string(&path).is_ok_and(|old| old == body) {
+        return Ok(false);
+    }
+    let tmp = dir.join("blocks.part");
+    std::fs::write(&tmp, &body)?;
+    std::fs::rename(&tmp, &path)?;
+    Ok(true)
+}
+
+impl Blocks {
+    pub fn toggle(&mut self, b: Block) -> bool {
+        let now = !self.on.remove(&b);
+        if now {
+            self.on.insert(b);
+        }
+        if let Some(p) = self.profile.clone() {
+            self.profiles.insert(p, self.on.clone());
+        }
+        now
+    }
+
+    pub fn save_as(&mut self, name: &str) {
+        let name = name.trim().to_string();
+        if name.is_empty() {
+            return;
+        }
+        self.profiles.insert(name.clone(), self.on.clone());
+        self.profile = Some(name);
+    }
+
+    pub fn switch(&mut self, name: Option<&str>) {
+        match name.and_then(|n| self.profiles.get(n).map(|set| (n, set.clone()))) {
+            Some((n, set)) => {
+                self.on = set;
+                self.profile = Some(n.to_string());
+            }
+            None => {
+                self.on.clear();
+                self.profile = None;
+            }
+        }
+    }
+
+    pub fn forget(&mut self, name: &str) {
+        self.profiles.remove(name);
+        if self.profile.as_deref() == Some(name) {
+            self.profile = None;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seen(server: &str, company: &str, address: &str) -> Seen {
+        Seen { server: server.into(), company: company.into(), address: address.into() }
+    }
+
+    #[test]
+    fn blocks_turn_into_addresses_and_never_touch_the_local_network() {
+        let list = vec![
+            seen("a.example", "Alpha", "203.0.113.5"),
+            seen("a.example", "Alpha", "203.0.113.6"),
+            seen("b.example", "Beta", "198.51.100.9"),
+            seen("c.example", "Alpha", "2001:db8::7"),
+            seen("lan.example", "Alpha", "192.168.1.20"),
+            seen("cgnat.example", "Alpha", "100.100.1.1"),
+            seen("mapped.example", "Gamma", "::ffff:198.51.100.44"),
+        ];
+        let only = |b: Block| BTreeSet::from([b]);
+        assert_eq!(text(&nets(&only(Block::Server("b.example".into())), &list)), "198.51.100.9");
+        let alpha = text(&nets(&only(Block::Company("Alpha".into())), &list));
+        assert_eq!(alpha, "203.0.113.5\n203.0.113.6\n2001:db8::7");
+        assert!(!alpha.contains("192.168") && !alpha.contains("100.100"), "{alpha}");
+        assert_eq!(text(&nets(&only(Block::Server("mapped.example".into())), &list)), "198.51.100.44");
+        assert!(nets(&BTreeSet::new(), &list).is_empty());
+        assert!(nets(&only(Block::Company(String::new())), &[seen("x", "", "203.0.113.1")]).is_empty());
+        let ireland = nets(&only(Block::Country("Ireland".into())), &[]);
+        assert!(ireland.len() > 50 && !too_many(&ireland), "{}", ireland.len());
+        assert!(spared("fe80::1".parse().unwrap()) && spared("fd00::1".parse().unwrap()) && !spared("2001:db8::1".parse().unwrap()));
+    }
+
+    #[test]
+    fn the_file_is_written_only_when_it_changes() {
+        let dir = std::env::temp_dir().join(format!("trmbl-blocks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(write(&dir, "203.0.113.5").unwrap());
+        assert!(!write(&dir, "203.0.113.5").unwrap());
+        assert_eq!(std::fs::read_to_string(file(&dir)).unwrap(), "203.0.113.5\n");
+        assert!(write(&dir, "").unwrap());
+        assert_eq!(std::fs::read_to_string(file(&dir)).unwrap(), "");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn profiles_keep_their_own_sets() {
+        let mut b = Blocks::default();
+        assert!(b.toggle(Block::Server("a".into())));
+        b.save_as("Work");
+        b.toggle(Block::Country("Germany".into()));
+        assert_eq!(b.profiles["Work"].len(), 2);
+        b.switch(None);
+        assert!(b.on.is_empty() && b.profile.is_none());
+        b.toggle(Block::Server("z".into()));
+        b.save_as("Home");
+        b.switch(Some("Work"));
+        assert_eq!((b.on.len(), b.profile.as_deref()), (2, Some("Work")));
+        assert!(!b.toggle(Block::Server("a".into())));
+        assert_eq!(b.profiles["Work"].len(), 1);
+        b.forget("Work");
+        assert!(b.profile.is_none() && b.profiles.len() == 1);
+        let json = serde_json::to_string(&b).unwrap();
+        assert_eq!(serde_json::from_str::<Blocks>(&json).unwrap(), b);
+    }
+}

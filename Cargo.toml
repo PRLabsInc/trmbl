@@ -1,0 +1,63 @@
+[package]
+name = "trmbl"
+version = "0.8.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/PRLabsInc/trmbl"
+publish = false
+
+[[bin]]
+name = "trmbl"
+path = "src/main.rs"
+
+[dependencies]
+gpui = { version = "0.2.2", features = ["runtime_shaders"] }
+gpui-component = "0.5.1"
+gpui-component-assets = "0.5.1"
+anyhow = "1.0.105"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+jiff = "1.0.3"
+rusqlite = { version = "0.37.0", features = ["bundled-sqlcipher"] }
+psl = "2.1.263"
+etherparse = "0.21.1"
+pcap-file = "2.0.0"
+tls-parser = "0.12.2"
+ring = "0.17.14"
+aes = "0.8.4"
+httparse = "1.10.1"
+url = "2.5.9"
+flate2 = "1.1.11"
+brotli = "8.0.4"
+zstd = "0.13.6"
+multer = "3.1.0"
+hudsucker = { version = "0.24.1", features = ["http2"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "net", "io-util", "io-std", "macros", "sync"] }
+http-body-util = "0.1.5"
+rcgen = "0.14.10"
+base64 = "0.22.1"
+regex = "1.13.2"
+libc = "0.2.191"
+flume = "0.11.1"
+security-framework = "3.7.0"
+rand = "0.10.4"
+sha2 = "0.10.9"
+dirs = "6.0.0"
+rust-embed = { version = "8.14.0", features = ["include-exclude", "debug-embed"] }
+iptocc = "1.4.196"
+oui-data = "0.2.4"
+csv = "1.4.0"
+ipnet = "2.12.2"
+
+[dev-dependencies]
+gpui = { version = "0.2.2", features = ["runtime_shaders", "test-support"] }
+
+[build-dependencies]
+cc = "1.11.3"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+debug = 0
+lto = "thin"

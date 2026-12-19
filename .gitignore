@@ -1,0 +1,9 @@
+/target
+/dist
+.DS_Store
+/data/cities.zst
+*.key
+*.pk8
+.env
+__pycache__/
+*.pyc

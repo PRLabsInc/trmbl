@@ -1,0 +1,5 @@
+{
+"tunnel": ["ngrok.io", "ngrok-free.app", "ngrok.app", "trycloudflare.com", "loca.lt", "localtunnel.me", "serveo.net", "localhost.run", "lhr.life", "pagekite.me", "telebit.io", "bore.pub", "devtunnels.ms", "pinggy.io", "pinggy.link"],
+"drop": ["webhook.site", "requestbin.com", "requestbin.net", "pipedream.net", "beeceptor.com", "interact.sh", "oast.fun", "oast.pro", "oast.live", "oast.site", "oast.online", "oast.me", "burpcollaborator.net", "oastify.com", "canarytokens.com", "dnslog.cn", "ceye.io", "transfer.sh", "file.io", "0x0.st", "temp.sh", "bashupload.com", "gofile.io", "anonfiles.com", "catbox.moe", "pastebin.com", "paste.ee", "hastebin.com", "dpaste.com", "ghostbin.com", "termbin.com", "ix.io", "rentry.co"],
+"dynamic": ["duckdns.org", "no-ip.org", "no-ip.com", "no-ip.biz", "ddns.net", "hopto.org", "zapto.org", "sytes.net", "serveftp.com", "servehttp.com", "myftp.org", "myftp.biz", "redirectme.net", "dynu.net", "dynu.com", "dyndns.org", "afraid.org", "mooo.com", "chickenkiller.com", "changeip.com", "ddnsfree.com", "gotdns.ch", "nip.io", "sslip.io", "xip.io"]
+}

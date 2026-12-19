@@ -1,0 +1,41 @@
+trmbl
+Copyright 2026 prlabs, Inc.
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party material included in this repository:
+
+- Address owner list (data/owners.bin.zst)
+  Packed from ip2asn-combined.tsv.gz by iptoasn.com.
+  Public Domain Dedication and License (PDDL) 1.0.
+
+- World map outlines (data/world.txt)
+  Made from Natural Earth (naturalearthdata.com). Public domain.
+
+- Interface icons (assets/ports, assets/watch, assets/brand/sparkles.svg)
+  From or drawn in the style of Lucide (lucide.dev).
+  Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as
+  part of Feather (MIT). All other copyright (c) for Lucide are held by
+  Lucide Contributors 2022. ISC License.
+
+- Company and product logos (assets/logos)
+  Taken from Simple Icons (CC0 1.0), Font Awesome Free Brands (CC BY 4.0,
+  fontawesome.com) and vendors' own brand pages. The logos are trademarks of
+  their owners. They are used only to identify those companies and products,
+  and are not covered by the license of this project.
+
+Third-party material that packaging/bundle.sh downloads and places inside the
+packaged app, and that is not part of this repository:
+
+- IP to City Lite database by DB-IP (db-ip.com)
+  Creative Commons Attribution 4.0 International License.
+
+The Rust crates trmbl is built from are listed in Cargo.lock, each under its
+own license. Some carry data: IEEE hardware address makers (oui-data), the
+Public Suffix List (psl), RIR address statistics (iptocc) and Lucide icons
+(gpui-component-assets).
+
+The app icons under assets/demo are made up for sample data and belong to
+this project.
+
+The "trmbl" name and logo are trademarks of prlabs, Inc.
