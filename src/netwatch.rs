@@ -296,6 +296,12 @@ pub fn wifi() -> Wifi {
 
 static NEAR: std::sync::Mutex<Option<(i64, Vec<Neighbor>)>> = std::sync::Mutex::new(None);
 
+static FIREWALL: std::sync::Mutex<Option<crate::blocks::Firewall>> = std::sync::Mutex::new(None);
+
+pub fn firewall() -> Option<crate::blocks::Firewall> {
+    FIREWALL.lock().ok().and_then(|f| *f)
+}
+
 fn hear_near(path: std::path::PathBuf) {
     use std::io::Read;
     use std::os::unix::fs::PermissionsExt;
@@ -312,6 +318,9 @@ fn hear_near(path: std::path::PathBuf) {
             let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
             let mut text = String::new();
             if stream.take(4 << 20).read_to_string(&mut text).is_ok() {
+                if let (Some(firewall), Ok(mut held)) = (crate::blocks::Firewall::read(&text, crate::engine::now()), FIREWALL.lock()) {
+                    *held = Some(firewall);
+                }
                 if let Ok(mut held) = NEAR.lock() {
                     *held = Some((crate::engine::now(), parse_arp_and_ndp(&text)));
                 }
@@ -321,7 +330,8 @@ fn hear_near(path: std::path::PathBuf) {
 }
 
 fn parse_arp_and_ndp(text: &str) -> Vec<Neighbor> {
-    let (arp, ndp) = text.split_once("\n---\n").unwrap_or((text, ""));
+    let (arp, rest) = text.split_once("\n---\n").unwrap_or((text, ""));
+    let ndp = rest.split_once("\n---\n").map_or(rest, |(n, _)| n);
     let mut out = parse_arp(arp);
     for n in parse_ndp(ndp) {
         if !n.mine && !out.iter().any(|x| x.hw == n.hw) {

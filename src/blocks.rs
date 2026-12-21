@@ -5,6 +5,9 @@ use std::net::IpAddr;
 use std::path::Path;
 
 pub const MOST: usize = 150_000;
+const MOST_NAMES: usize = 200;
+const SETTLES: i64 = 45;
+const FRESH: i64 = 60;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "name", rename_all = "snake_case")]
@@ -144,7 +147,79 @@ pub fn write(dir: &Path, body: &str) -> std::io::Result<bool> {
     Ok(true)
 }
 
+pub fn names_to_look_up(on: &BTreeSet<Block>, seen: &[Seen]) -> Vec<String> {
+    let picked = on.iter().filter_map(|b| match b {
+        Block::Server(n) => Some(n.as_str()),
+        _ => None,
+    });
+    let kept = seen.iter().filter(|s| on.iter().any(|b| b.covers(&s.server, &s.company, None))).map(|s| s.server.as_str());
+    let mut out: Vec<String> = vec![];
+    for name in picked.chain(kept) {
+        if !out.iter().any(|o| o == name) && !lookups(name).is_empty() {
+            out.push(name.to_string());
+        }
+    }
+    out.truncate(MOST_NAMES);
+    out
+}
+
+pub fn lookups(server: &str) -> Vec<String> {
+    server
+        .split(" or ")
+        .filter_map(crate::capture::packets::clean_host)
+        .filter(|h| h.contains('.') && h.parse::<IpAddr>().is_err())
+        .collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Firewall {
+    pub at: i64,
+    pub wanted: usize,
+    pub held: usize,
+}
+
+impl Firewall {
+    pub fn read(text: &str, at: i64) -> Option<Self> {
+        let mut words = text.lines().find_map(|l| l.strip_prefix("pf "))?.split_whitespace();
+        Some(Self { at, wanted: words.next()?.parse().ok()?, held: words.next()?.parse().ok()? })
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Wall {
+    pub wanted: usize,
+    pub counts: BTreeMap<Block, usize>,
+    pub changed: i64,
+    pub firewall: Option<Firewall>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hold {
+    Empty,
+    Checking,
+    Holding,
+    Silent,
+    Failing,
+}
+
+impl Wall {
+    pub fn hold(&self, now: i64) -> Hold {
+        let settled = now - self.changed > SETTLES;
+        match self.firewall.filter(|f| now - f.at <= FRESH) {
+            _ if self.wanted == 0 => Hold::Empty,
+            Some(f) if f.wanted == self.wanted && f.held >= self.wanted => Hold::Holding,
+            Some(_) if settled => Hold::Failing,
+            None if settled => Hold::Silent,
+            _ => Hold::Checking,
+        }
+    }
+}
+
 impl Blocks {
+    pub fn chosen(&self) -> BTreeSet<Block> {
+        self.on.iter().chain(self.profiles.values().flatten()).filter(|b| !matches!(b, Block::Country(_))).cloned().collect()
+    }
+
     pub fn toggle(&mut self, b: Block) -> bool {
         let now = !self.on.remove(&b);
         if now {
@@ -216,6 +291,30 @@ mod tests {
         let ireland = nets(&only(Block::Country("Ireland".into())), &[]);
         assert!(ireland.len() > 50 && !too_many(&ireland), "{}", ireland.len());
         assert!(spared("fe80::1".parse().unwrap()) && spared("fd00::1".parse().unwrap()) && !spared("2001:db8::1".parse().unwrap()));
+    }
+
+    #[test]
+    fn looks_up_the_names_behind_server_and_company_blocks() {
+        let list = vec![seen("a.example", "Alpha", "203.0.113.5"), seen("203.0.113.6", "Alpha", "203.0.113.6"), seen("b.example", "Beta", "203.0.113.7")];
+        let on = BTreeSet::from([Block::Server("c.example or d.example".into()), Block::Company("Alpha".into()), Block::Country("Ireland".into())]);
+        assert_eq!(names_to_look_up(&on, &list), ["c.example or d.example", "a.example"]);
+        assert_eq!(lookups("c.example or d.example"), ["c.example", "d.example"]);
+        assert!(lookups("Many addresses at once").is_empty() && lookups("2001:db8::7").is_empty());
+    }
+
+    #[test]
+    fn a_block_counts_as_on_only_when_the_firewall_says_so() {
+        let wall = |wanted, firewall| Wall { wanted, firewall, changed: 1000, counts: BTreeMap::new() };
+        let says = |text| Firewall::read(text, 1100);
+        assert_eq!(says("a\n---\nb\n---\npf 3 2\n"), Some(Firewall { at: 1100, wanted: 3, held: 2 }));
+        assert_eq!(says("a\n---\nb\n"), None);
+        assert_eq!(wall(0, None).hold(1100), Hold::Empty);
+        assert_eq!(wall(3, says("pf 3 3")).hold(1100), Hold::Holding);
+        assert_eq!(wall(3, says("pf 3 2")).hold(1100), Hold::Failing);
+        assert_eq!(wall(4, says("pf 3 3")).hold(1100), Hold::Failing);
+        assert_eq!(wall(4, says("pf 3 3")).hold(1040), Hold::Checking);
+        assert_eq!(wall(3, None).hold(1040), Hold::Checking);
+        assert_eq!(wall(3, says("pf 3 3")).hold(1200), Hold::Silent);
     }
 
     #[test]

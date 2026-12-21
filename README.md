@@ -82,7 +82,8 @@ trmbl does go online for these, and only these:
 | :--- | :--- | :--- |
 | A few seconds after it opens, then every few hours | `trmbl.prlabs.si` | A request for the newest version's signed description for your chip. Nothing about you or your Mac |
 | A newer version exists | `trmbl.prlabs.si` | A request for the update file. It is installed only if its size, checksum and signature match |
-| Blocking is on | Your Mac's own DNS | The addresses of `trmbl.prlabs.si` and three GitHub hosts are looked up, so a block can never cut off updates |
+| Blocking is on | Your Mac's own DNS | The address of `trmbl.prlabs.si` is looked up, so a block can never cut off updates |
+| A server or company is blocked | Your Mac's own DNS | The names of the blocked servers are looked up every 15 seconds while trmbl is open, so a block follows a server to a new address |
 | You use Look inside | Wherever the app you picked was already sending | That app's traffic passes through a reader on `127.0.0.1` on its way out. trmbl adds nothing to it |
 
 As with any request, the server sees the IP address it came from. Automatic updates can be turned off on the About page. A copy you build yourself with `packaging/bundle.sh` makes the same update check.
@@ -110,7 +111,7 @@ How trmbl keeps to this:
 | Blocking | Rules in macOS's own `pf` firewall, under the anchor `com.apple/trmbl` | The same helper |
 | What was inside | A reader on `127.0.0.1` for an app, browser or Terminal you open through it | You to pick the app |
 
-The helper is `si.prlabs.trmbl.reader`, a short shell script that runs as root from the moment you add it until Settings removes it. It keeps the addresses you chose to block loaded in the firewall, and it runs `tcpdump` on the first bytes of each packet only while trmbl is there to receive them. It takes no commands: it reads one list of addresses and writes to two sockets, all in trmbl's own folder.
+The helper is `si.prlabs.trmbl.reader`, a short shell script that runs as root from the moment you add it until Settings removes it. It keeps the addresses you chose to block loaded in the firewall, checks every 15 seconds that they are still there, puts them back if they are not, and tells trmbl what the firewall holds. It runs `tcpdump` on the first bytes of each packet only while trmbl is there to receive them. It takes no commands: it reads one list of addresses and writes to two sockets, all in trmbl's own folder.
 
 Contents seen by Look inside are held in memory and gone when you quit. Only the kind of data and its field name are kept. Passwords, cookies and keys are hidden on screen.
 
@@ -126,6 +127,8 @@ The owner of an address is the network that announces it, from the list in `data
 
 - Traffic is counted only while trmbl is open.
 - trmbl cannot yet block a single app or ask before an app connects. That needs a part of macOS that only Apple-approved apps may use.
+- Blocks work by address. They stay on when trmbl is closed, but a blocked server that moves to a new address is followed only while trmbl is open. A company's server that this Mac has never used is blocked after its first contact.
+- Name lookups to the DNS servers your Mac is set to use are never blocked, so a block cannot take the whole Mac offline.
 - A block can miss traffic sent through a proxy, iCloud Private Relay or Tor, and it can stop other sites that share a blocked address. trmbl says when one of those is on.
 - A blocked connection hangs until it times out.
 - trmbl does not protect itself from other programs running as you. Such a program could take the helper's socket and see the start of every packet the Mac sends, change the block list, or read trmbl's history, for example by running `trmbl --watch`. The history key is tied to the Mac, not to the app.

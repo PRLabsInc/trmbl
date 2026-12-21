@@ -164,6 +164,7 @@ impl Engine {
         std::thread::Builder::new().name("blocks".into()).spawn(move || {
             while let Some(engine) = blocker.upgrade().filter(|_| !demo) {
                 let _ = engine.apply_blocks();
+                engine.warn_if_blocks_fail();
                 drop(engine);
                 std::thread::sleep(Duration::from_secs(15));
             }
@@ -251,6 +252,9 @@ impl Engine {
         for app in ledger.new_apps.drain(..) {
             let _ = store.save_app(&app);
         }
+        for (server, addresses) in ledger.looked_up.drain(..) {
+            let _ = store.looked_up(&server, &addresses, now());
+        }
         for f in ledger.findings.drain(..) {
             let _ = store.add_finding(&f);
         }
@@ -334,15 +338,47 @@ impl Engine {
     pub fn apply_blocks(&self) -> Result<usize, String> {
         let b = self.blocks();
         let seen = match b.on.iter().any(|x| !matches!(x, crate::blocks::Block::Country(_))) {
-            true => self.store.lock().map_err(|e| e.to_string())?.seen_addresses().map_err(|e| e.to_string())?,
+            true => {
+                let store = self.store.lock().map_err(|e| e.to_string())?;
+                store.remember_blocked().map_err(|e| e.to_string())?;
+                store.blocked_addresses().map_err(|e| e.to_string())?
+            }
             false => vec![],
         };
         let nets = crate::blocks::nets(&b.on, &seen);
+        let counts = b.on.iter().map(|x| (x.clone(), crate::blocks::nets(&std::collections::BTreeSet::from([x.clone()]), &seen).len())).collect();
         if crate::blocks::too_many(&nets) {
             return Err(format!("That is {} address ranges, more than macOS can hold at once. Unblock a large country to make room.", nets.len()));
         }
-        crate::blocks::write(&self.dir, &crate::blocks::text(&nets)).map_err(|e| e.to_string())?;
+        let changed = crate::blocks::write(&self.dir, &crate::blocks::text(&nets)).map_err(|e| e.to_string())?;
+        self.change(|l| {
+            let wall = &mut l.live.wall;
+            if changed || wall.changed == 0 {
+                wall.changed = now();
+            }
+            wall.wanted = nets.len();
+            wall.counts = counts;
+            wall.firewall = crate::netwatch::firewall();
+        });
+        let servers = crate::blocks::names_to_look_up(&b.on, &seen);
+        if !servers.is_empty() {
+            self.command(Command::LookUp { servers });
+        }
         Ok(nets.len())
+    }
+
+    fn warn_if_blocks_fail(&self) {
+        if self.live().wall.hold(now()) == crate::blocks::Hold::Failing {
+            self.notice(crate::notices::Notice::new(
+                "mac:blocks",
+                crate::notices::Area::Mac,
+                crate::risk::Level::High,
+                "Your blocks are not in place",
+                "macOS's firewall is not holding everything on your Blocked page, so some of it can still be reached.",
+                "Another firewall or VPN app can cause this. Open Blocked to see it. trmbl keeps trying to put the blocks back.",
+                now(),
+            ));
+        }
     }
 
     pub fn say(&self, n: crate::notices::Notice) {
@@ -512,5 +548,49 @@ pub fn now() -> i64 {
 impl Drop for Helper {
     fn drop(&mut self) {
         let _ = self.child.kill();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::blocks::{Block, Blocks};
+    use crate::kinds::{Basis, Kind, Wire};
+    use crate::store::{Amount, Bucket};
+    use std::collections::HashMap;
+
+    #[test]
+    fn a_block_stays_in_the_firewall_list_after_history_is_pruned_or_erased() {
+        let engine = Engine::quiet();
+        let bucket = Bucket {
+            hour: now() / 3600 - 31 * 24,
+            app: "a".into(),
+            process: String::new(),
+            company: "Alpha".into(),
+            host: "a.example".into(),
+            likely: String::new(),
+            address: "203.0.113.5".into(),
+            port: 443,
+            udp: false,
+            kind: Kind::Web,
+            basis: Basis::Name,
+            wire: Wire::Tls,
+            lan: false,
+        };
+        let sent = HashMap::from([(bucket, Amount { sent: 10, received: 10, connections: 1 })]);
+        engine.store.lock().unwrap().add_traffic(&sent, &HashMap::new(), &[]).unwrap();
+        let block = Block::Server("a.example".into());
+        let mut blocks = Blocks::default();
+        blocks.toggle(block.clone());
+        let list = || std::fs::read_to_string(crate::blocks::file(&engine.dir)).unwrap();
+        assert_eq!(engine.set_blocks(&blocks), Ok(1));
+        engine.store.lock().unwrap().prune(now() - 30 * 86400).unwrap();
+        assert_eq!((engine.apply_blocks(), list().as_str()), (Ok(1), "203.0.113.5\n"));
+        engine.erase_traffic();
+        assert_eq!((engine.apply_blocks(), list().as_str()), (Ok(1), "203.0.113.5\n"));
+        assert_eq!(engine.live().wall.counts[&block], 1);
+        blocks.toggle(block);
+        assert_eq!((engine.set_blocks(&blocks), list().as_str()), (Ok(0), ""));
+        std::fs::remove_dir_all(&engine.dir).unwrap();
     }
 }

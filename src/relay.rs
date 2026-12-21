@@ -11,6 +11,7 @@ use std::io::{BufRead, Write};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::{Command as Process, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 const MAX_READ: usize = 8 * 1024 * 1024;
@@ -32,6 +33,7 @@ pub enum Command {
         build: u64,
     },
     Forget { socket: PathBuf },
+    LookUp { servers: Vec<String> },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -41,6 +43,7 @@ pub enum Report {
     ReadingFailed { why: String },
     Opened { client_port: u16, host: String },
     Request { client_port: u16, host: String, method: String, path: String, bytes: u64, whole: bool, found: Vec<Found>, preview: String },
+    LookedUp { server: String, addresses: Vec<String> },
     Launched { ok: bool, why: String },
     Trusted { on: bool, ok: bool, why: String },
     Allowed { on: bool, ok: bool, why: String },
@@ -63,6 +66,7 @@ pub fn run() {
         }
     });
     let mut last_socket: Option<PathBuf> = None;
+    let looking = Arc::new(AtomicBool::new(false));
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
         match serde_json::from_str::<Command>(&line) {
@@ -120,6 +124,21 @@ pub fn run() {
                     let _ = out.send(report);
                 });
             }
+            Ok(Command::LookUp { servers }) => {
+                let (out, busy) = (out.clone(), looking.clone());
+                if busy.swap(true, Ordering::SeqCst) {
+                    continue;
+                }
+                std::thread::spawn(move || {
+                    for server in servers {
+                        let addresses = addresses_of(&server);
+                        if !addresses.is_empty() {
+                            let _ = out.send(Report::LookedUp { server, addresses });
+                        }
+                    }
+                    busy.store(false, Ordering::SeqCst);
+                });
+            }
             Ok(Command::Forget { socket }) => last_socket = Some(socket),
             Ok(Command::OpenTerminal { dir, port }) => {
                 let _ = out.send(launched(open_terminal(&dir, port)));
@@ -147,6 +166,19 @@ pub fn run() {
         let _ = std::fs::remove_file(socket);
     }
     std::process::exit(0);
+}
+
+fn addresses_of(server: &str) -> Vec<String> {
+    use std::net::ToSocketAddrs;
+    let mut out: Vec<String> = crate::blocks::lookups(server)
+        .iter()
+        .filter_map(|h| (h.as_str(), 443).to_socket_addrs().ok())
+        .flatten()
+        .map(|a| a.ip().to_canonical().to_string())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 fn allowed(on: bool, result: Result<(), String>) -> Report {
@@ -287,12 +319,19 @@ trap 'kill $(jobs -p) 2>/dev/null' EXIT TERM
 run=""
 n=0
 last=""
+tell=""
+dns() {{
+  scutil --dns 2>/dev/null | awk '/nameserver\[/ {{ sub(/%.*/, "", $3); print $3 }}' | sort -u > "$W.dns"
+  [ -s "$W.dns" ] && pfctl -q -a com.apple/trmbl -t trmbl_dns -T replace -f "$W.dns" 2>/dev/null
+  dscacheutil -q host -a name trmbl.prlabs.si | awk '/address:/ {{ print $2 }}' > "$W.keep"
+  [ -s "$W.keep" ] && pfctl -q -a com.apple/trmbl -t trmbl_keep -T replace -f "$W.keep" 2>/dev/null
+}}
 block() {{
   grep -E '^[0-9A-Fa-f:.]+(/[0-9]{{1,3}})?$' "$B" 2>/dev/null | head -n 150000 > "$W.blocks"
   if [ -s "$W.blocks" ]; then
     pfctl -s rules 2>/dev/null | grep -q 'com.apple/\*' || pfctl -q -f /etc/pf.conf 2>/dev/null
-    printf '%s\n' 'table <trmbl_block> persist' 'table <trmbl_keep> persist' 'pass out quick proto {{ tcp udp }} to any port 53' 'pass out quick to <trmbl_keep>' 'block return out quick to <trmbl_block>' 'block drop in quick from <trmbl_block>' | pfctl -q -a com.apple/trmbl -f - 2>/dev/null
-    for h in trmbl.prlabs.si github.com objects.githubusercontent.com release-assets.githubusercontent.com; do dscacheutil -q host -a name "$h" | awk '/address:/ {{ print $2 }}'; done | pfctl -q -a com.apple/trmbl -t trmbl_keep -T replace -f - 2>/dev/null
+    printf '%s\n' 'table <trmbl_block> persist' 'table <trmbl_keep> persist' 'table <trmbl_dns> persist' 'pass out quick proto {{ tcp udp }} to <trmbl_dns> port 53' 'pass out quick to <trmbl_keep>' 'block return out quick to <trmbl_block>' 'block drop in quick from <trmbl_block>' | pfctl -q -a com.apple/trmbl -f - 2>/dev/null
+    dns
     pfctl -q -a com.apple/trmbl -t trmbl_block -T replace -f "$W.blocks" 2>/dev/null
     [ -s "$W.token" ] || pfctl -E 2>&1 | sed -n 's/.*Token : //p' > "$W.token"
     head -n 500 "$W.blocks" | while read -r a; do
@@ -304,15 +343,36 @@ block() {{
     rm -f "$W.token"
   fi
 }}
+check() {{
+  want=$(($(wc -l < "$W.blocks" 2>/dev/null || echo 0)))
+  held=0
+  [ "$want" -gt 0 ] || return
+  if ! pfctl -s info 2>/dev/null | grep -q '^Status: Enabled'; then
+    rm -f "$W.token"
+  elif pfctl -s rules 2>/dev/null | grep -q 'com.apple/\*' && pfctl -a com.apple/trmbl -s rules 2>/dev/null | grep -q '^block.*trmbl_block'; then
+    held=$(($(pfctl -a com.apple/trmbl -t trmbl_block -T show 2>/dev/null | wc -l)))
+  fi
+}}
 while :; do
   n=$((n + 1))
   now=$(cksum < "$B" 2>/dev/null || echo none)
   if [ "$now" != "$last" ]; then
     last="$now"
     block
+    tell=1
   fi
-  if [ -S "$N" ] && [ $((n % 15)) -eq 1 ]; then
-    (arp -an; echo ---; ndp -an) 2>/dev/null | nc -U "$N" >/dev/null 2>&1
+  if [ $((n % 15)) -eq 1 ] || [ -n "$tell" ]; then
+    check
+    if [ "$held" -lt "$want" ]; then
+      block
+      check
+    elif [ -z "$tell" ] && [ "$want" -gt 0 ]; then
+      dns
+    fi
+    tell=""
+    if [ -S "$N" ]; then
+      (arp -an; echo ---; ndp -an; echo ---; echo "pf $want $held") 2>/dev/null | nc -U "$N" >/dev/null 2>&1
+    fi
   fi
   keep=""
   for e in $run; do
@@ -391,7 +451,7 @@ fn install_script(socket: &str) -> String {
 
 fn remove_script() -> String {
     format!(
-        "/bin/launchctl bootout system/{LABEL} 2>/dev/null || true; for p in $(/usr/bin/pgrep -f '^/bin/sh {TOOL}$'); do /usr/bin/pkill -9 -P $p 2>/dev/null; /bin/kill -9 $p 2>/dev/null; done; /bin/rm -f {TOOL} {JOB}; /sbin/pfctl -q -a com.apple/trmbl -F all 2>/dev/null || true; [ -s /var/run/si.prlabs.trmbl.token ] && /sbin/pfctl -q -X $(/bin/cat /var/run/si.prlabs.trmbl.token) 2>/dev/null; /bin/rm -f /var/run/si.prlabs.trmbl.token /var/run/si.prlabs.trmbl.blocks; true"
+        "/bin/launchctl bootout system/{LABEL} 2>/dev/null || true; for p in $(/usr/bin/pgrep -f '^/bin/sh {TOOL}$'); do /usr/bin/pkill -9 -P $p 2>/dev/null; /bin/kill -9 $p 2>/dev/null; done; /bin/rm -f {TOOL} {JOB}; /sbin/pfctl -q -a com.apple/trmbl -F all 2>/dev/null || true; [ -s /var/run/si.prlabs.trmbl.token ] && /sbin/pfctl -q -X $(/bin/cat /var/run/si.prlabs.trmbl.token) 2>/dev/null; /bin/rm -f /var/run/si.prlabs.trmbl.token /var/run/si.prlabs.trmbl.blocks /var/run/si.prlabs.trmbl.dns /var/run/si.prlabs.trmbl.keep; true"
     )
 }
 
@@ -632,10 +692,14 @@ mod tests {
         };
         put("ifconfig", "true");
         put("dscacheutil", "echo 'address: 192.0.2.80'");
+        put("scutil", "echo '  nameserver[0] : 192.0.2.53'; echo '  nameserver[1] : fe80::1%en0'");
+        put("nc", &format!("cat > '{at}/told'"));
+        std::fs::write(dir.join("status"), "Status: Disabled\n").unwrap();
+        let _near = std::os::unix::net::UnixListener::bind(dir.join("near.sock")).unwrap();
         put(
             "pfctl",
             &format!(
-                "echo \"$*\" >> '{at}/log'; for a; do f=$a; done; case \" $* \" in *' -f - '*) cat >> '{at}/stdin' ;; esac; case \"$*\" in *trmbl_block*-T*replace*) cat \"$f\" >> '{at}/loaded' ;; *-E*) echo 'Token : 42' ;; esac"
+                "echo \"$*\" >> '{at}/log'; for a; do f=$a; done; case \" $* \" in *' -f - '*) cat >> '{at}/stdin' ;; esac; case \"$*\" in *trmbl_block*-T*replace*) cat \"$f\" >> '{at}/loaded'; cp \"$f\" '{at}/table' ;; *trmbl_dns*replace*) cp \"$f\" '{at}/names' ;; *-T\\ show*) cat '{at}/table' ;; *-s\\ info*) cat '{at}/status' ;; *trmbl*-s\\ rules*) echo 'block return out quick from any to <trmbl_block>' ;; *-s\\ rules*) echo 'anchor \"com.apple/*\" all' ;; *-E*) echo 'Status: Enabled' > '{at}/status'; echo 'Token : 42' ;; esac"
             ),
         );
         let socket = dir.join("names.sock");
@@ -646,6 +710,8 @@ mod tests {
         std::fs::write(dir.join("run.sh"), script).unwrap();
         let mut child = Process::new("/bin/sh").arg(dir.join("run.sh")).current_dir(&dir).process_group(0).spawn().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(2500));
+        assert!(std::fs::read_to_string(dir.join("told")).unwrap().ends_with("---\npf 3 3\n"));
+        assert_eq!(std::fs::read_to_string(dir.join("names")).unwrap(), "192.0.2.53\nfe80::1\n");
         std::fs::write(dir.join("blocks.txt"), "").unwrap();
         std::thread::sleep(std::time::Duration::from_millis(2500));
         unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
@@ -658,6 +724,48 @@ mod tests {
         }
         assert_eq!(log.lines().filter(|l| *l == "-E").count(), 1);
         assert!(!dir.join("pwned").exists() && !log.contains("pwned"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_helper_puts_blocks_back_when_the_firewall_is_turned_off() {
+        let dir = std::env::temp_dir().join(format!("trmbl-heal-{}", rand::random::<u32>()));
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        let at = dir.display().to_string();
+        let put = |name: &str, text: &str| {
+            use std::os::unix::fs::PermissionsExt;
+            let file = dir.join("bin").join(name);
+            std::fs::write(&file, format!("#!/bin/sh\n{text}\n")).unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        };
+        for name in ["ifconfig", "dscacheutil", "scutil"] {
+            put(name, "true");
+        }
+        put(
+            "pfctl",
+            &format!("case \"$*\" in *-E*) echo on >> '{at}/turned'; echo 'Status: Enabled' > '{at}/status'; echo 'Token : 42' ;; *info*) cat '{at}/status' ;; *trmbl*rules*) echo 'block return out quick from any to <trmbl_block>' ;; *rules*) echo 'anchor \"com.apple/*\" all' ;; *show*) echo 203.0.113.5 ;; esac"),
+        );
+        std::fs::write(dir.join("status"), "Status: Disabled\n").unwrap();
+        std::fs::write(dir.join("blocks.txt"), "203.0.113.5\n").unwrap();
+        let script = reader_script(&dir.join("names.sock").to_string_lossy())
+            .replace("PATH=/usr/bin", &format!("PATH={at}/bin:/usr/bin"))
+            .replace("W=/var/run/si.prlabs.trmbl", &format!("W={at}/run"))
+            .replace("n % 15", "n % 2");
+        std::fs::write(dir.join("run.sh"), script).unwrap();
+        let mut child = Process::new("/bin/sh").arg(dir.join("run.sh")).current_dir(&dir).process_group(0).spawn().unwrap();
+        let turned_on = |times: usize| {
+            (0..100).any(|_| {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                std::fs::read_to_string(dir.join("turned")).is_ok_and(|t| t.lines().count() == times)
+            })
+        };
+        let first = turned_on(1);
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        std::fs::write(dir.join("status"), "Status: Disabled\n").unwrap();
+        let again = turned_on(2);
+        unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+        let _ = child.wait();
+        assert!(first && again);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

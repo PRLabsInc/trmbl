@@ -1,6 +1,6 @@
 use super::parts::{card, heading, primary, secondary, section, small, soft, title};
 use super::Shell;
-use crate::blocks::Block;
+use crate::blocks::{Block, Hold, Wall};
 use gpui::prelude::*;
 use gpui::{div, px, Context, Div, FontWeight, SharedString, Stateful};
 use gpui_component::input::Input;
@@ -8,14 +8,25 @@ use gpui_component::input::Input;
 pub fn warning(b: &Block) -> String {
     match b {
         Block::Server(n) => format!(
-            "Nothing on this Mac will reach {n}. trmbl blocks every address it has seen for this name, and new ones as soon as they show up. Big sites share addresses, so this can also stop other sites that use the same ones."
+            "Nothing on this Mac will reach {n}. trmbl blocks every address it knows for this name and looks the name up again every 15 seconds while trmbl is open. Big sites share addresses, so this can also stop other sites that use the same ones."
         ),
         Block::Company(c) => format!(
-            "Nothing on this Mac will reach the servers trmbl has seen from {c}, or new ones as soon as they show up. If an app needs {c} to work, that app may stop working until you unblock it."
+            "Nothing on this Mac will reach the servers trmbl knows from {c}. A server of theirs that this Mac has never used is blocked after its first contact, while trmbl is open. If an app needs {c} to work, that app may stop working until you unblock it."
         ),
         Block::Country(c) => format!(
             "Nothing on this Mac will reach networks registered in {c}. This goes by where each network is registered, so some machines there may sit elsewhere, and some sites you use may stop working."
         ),
+    }
+}
+
+pub fn standing(wall: &Wall, now: i64) -> (bool, String) {
+    let held = super::parts::count(wall.wanted, "address or range", "addresses and ranges");
+    match wall.hold(now) {
+        Hold::Empty => (true, "trmbl does not know an address for these yet, so nothing is blocked right now.".into()),
+        Hold::Checking => (false, "Checking that macOS's firewall has your list. This takes a few seconds.".into()),
+        Hold::Holding => (false, format!("In place. macOS's firewall is holding {held}.")),
+        Hold::Silent => (true, "trmbl's helper is not answering, so trmbl cannot tell whether your blocks are in place. Restart your Mac, or turn the helper off and on again in Settings.".into()),
+        Hold::Failing => (true, "Not in place. macOS's firewall is not holding your whole list, so some of it can still be reached. trmbl keeps trying. Another firewall or VPN app can cause this.".into()),
     }
 }
 
@@ -59,6 +70,15 @@ pub fn private_relay(name: &str) -> bool {
 }
 
 impl Shell {
+    fn standing_card(&self) -> Option<Div> {
+        let p = self.p;
+        if self.blocks.on.is_empty() || self.live.helper_old || !crate::relay::allowed_already() {
+            return None;
+        }
+        let (wrong, line) = standing(&self.live.wall, crate::engine::now());
+        Some(card(&p).mt(px(14.)).p(px(16.)).child(soft(line, &p).when(wrong, |d| d.text_color(p.bad))))
+    }
+
     fn detour_card(&self) -> Option<Div> {
         let p = self.p;
         let relay = self.data.servers.iter().any(|s| private_relay(&s.name));
@@ -153,7 +173,7 @@ impl Shell {
             return None;
         }
         let (head, text) = if old {
-            ("Update the helper to start blocking", "Blocking needs a small update to trmbl's helper. It asks for your password once. Until then, nothing here is blocked.")
+            ("Update the helper to check your blocks", "Blocking needs a small update to trmbl's helper. It asks for your password once. Until then, trmbl cannot tell whether your blocks are in place.")
         } else {
             ("Set up the helper to start blocking", "trmbl blocks through the same helper that shows server names. Allow it once, and your list takes effect.")
         };
@@ -249,6 +269,7 @@ impl Shell {
                             .flex_1()
                             .min_w_0()
                             .child(div().flex().flex_wrap().items_center().gap(px(8.)).child(div().font_weight(FontWeight::MEDIUM).child(b.label())).when_some(homes, |d, h| d.child(small(h, &p))))
+                            .when(self.live.wall.counts.get(b) == Some(&0), |d| d.child(small("No address known yet, so this one is not blocked.", &p).text_color(p.warn)))
                             .child(small(format!("{}. {}", b.what(), match reach {
                                 0 => "No server in this period".to_string(),
                                 n => format!("Covers {}", super::parts::count(n, "server seen in this period", "servers seen in this period")),
@@ -263,6 +284,7 @@ impl Shell {
             .child(title(headline))
             .child(soft("Pick Block on any server, company or country and it lands here. Blocked means nothing on this Mac can send to it or hear back from it. Your network, this Mac's own devices and trmbl's updates are never blocked.", &p).mt(px(8.)))
             .children(self.helper_card(cx).map(|c| c.mt(px(14.))))
+            .children(self.standing_card())
             .children(self.detour_card())
             .children(self.block_problem())
             .child(section("Blocked now").child(if rows.is_empty() {
@@ -301,9 +323,21 @@ mod tests {
     }
 
     #[test]
+    fn the_page_never_says_in_place_without_word_from_the_firewall() {
+        let wall = |wanted, firewall| Wall { wanted, firewall, changed: 1000, counts: Default::default() };
+        let says = |held| Some(crate::blocks::Firewall { at: 1100, wanted: 2, held });
+        assert_eq!(standing(&wall(2, says(2)), 1100), (false, "In place. macOS's firewall is holding 2 addresses and ranges.".into()));
+        assert!(standing(&wall(2, says(0)), 1100).1.starts_with("Not in place"));
+        assert!(standing(&wall(2, None), 1100).1.contains("not answering"));
+        assert!(standing(&wall(2, None), 1010).1.starts_with("Checking"));
+        assert!(standing(&wall(0, says(0)), 1100).1.contains("nothing is blocked right now"));
+    }
+
+    #[test]
     fn each_kind_of_block_explains_what_it_stops() {
         assert!(warning(&Block::Server("a.example".into())).contains("share addresses"));
-        assert!(warning(&Block::Company("Alpha".into())).contains("new ones as soon as they show up"));
+        assert!(warning(&Block::Company("Alpha".into())).contains("after its first contact"));
+        assert!(warning(&Block::Server("a.example".into())).contains("looks the name up again"));
         assert!(warning(&Block::Country("Germany".into())).contains("registered"));
     }
 }
