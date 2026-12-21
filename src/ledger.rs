@@ -206,6 +206,7 @@ pub struct Live {
     pub tor_relays: usize,
     pub tor_on: bool,
     pub helper_old: bool,
+    pub wall: crate::blocks::Wall,
     pub tor_in: VecDeque<u64>,
     pub tor_out: VecDeque<u64>,
     pub app_rates: HashMap<String, VecDeque<(u64, u64)>>,
@@ -245,6 +246,7 @@ impl Default for Live {
             tor_relays: 0,
             tor_on: false,
             helper_old: false,
+            wall: Default::default(),
             tor_in: VecDeque::new(),
             tor_out: VecDeque::new(),
             app_rates: HashMap::new(),
@@ -328,6 +330,7 @@ pub struct Ledger {
     pub sends: Vec<Send>,
     pub requests: VecDeque<ReadRequest>,
     pub new_apps: Vec<AppInfo>,
+    pub looked_up: Vec<(String, Vec<String>)>,
 }
 
 impl Ledger {
@@ -361,6 +364,7 @@ impl Ledger {
             sends: vec![],
             requests: VecDeque::new(),
             new_apps: vec![],
+            looked_up: vec![],
         }
     }
 
@@ -410,6 +414,7 @@ impl Ledger {
                 self.waiting.push(Waiting { until: now + 5, client_port, request });
                 self.settle(now);
             }
+            Report::LookedUp { server, addresses } => self.looked_up.push((server, addresses)),
             Report::Launched { ok, why } => {
                 self.live.launch_note = if ok { String::new() } else { why };
             }

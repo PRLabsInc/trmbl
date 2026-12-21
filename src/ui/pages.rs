@@ -1838,7 +1838,7 @@ impl Shell {
                         .items_center()
                         .gap(px(16.))
                         .child(div().flex_1().min_w_0().child(heading("A better helper is ready")).child(soft(
-                            "It lists the devices on your network and keeps showing server names when you switch networks. Updating it asks for your password once.",
+                            "It checks that your blocks are in place, lists the devices on your network and keeps showing server names when you switch networks. Updating it asks for your password once.",
                             &p,
                         )))
                         .child(primary("update-helper", "Update it", &p).on_click(cx.listener(|s, _, _, cx| {

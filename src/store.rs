@@ -254,6 +254,9 @@ impl Store {
                 kind TEXT NOT NULL, basis TEXT NOT NULL, wire TEXT NOT NULL, sent INTEGER NOT NULL, received INTEGER NOT NULL);
              CREATE INDEX IF NOT EXISTS sends_at ON sends (at);
              CREATE TABLE IF NOT EXISTS servers (server TEXT PRIMARY KEY, first INTEGER NOT NULL) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS blocked (
+                server TEXT NOT NULL, company TEXT NOT NULL, address TEXT NOT NULL, last INTEGER NOT NULL,
+                PRIMARY KEY (server, address)) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS okay (server TEXT PRIMARY KEY) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS pulse (
                 minute INTEGER NOT NULL, app TEXT NOT NULL, sent INTEGER NOT NULL, PRIMARY KEY (minute, app)) WITHOUT ROWID;
@@ -497,13 +500,66 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn seen_addresses(&self) -> Result<Vec<crate::blocks::Seen>> {
-        let mut q = self.db.prepare("SELECT DISTINCT host, likely, address, company FROM traffic WHERE lan = 0 AND address != ''")?;
-        let rows = q.query_map([], |r| {
-            let (host, likely, address, company): (String, String, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
-            Ok(crate::blocks::Seen { server: server_name(&host, &likely, &address).to_string(), company, address })
-        })?;
+    pub fn remember_blocked(&self) -> Result<()> {
+        let wanted = self.note::<crate::blocks::Blocks>("blocks").unwrap_or_default().chosen();
+        let covered = |server: &str, company: &str| wanted.iter().any(|b| b.covers(server, company, None));
+        let tx = self.db.unchecked_transaction()?;
+        for (server, company, address) in self.blocked_rows()? {
+            if !covered(&server, &company) {
+                tx.execute("DELETE FROM blocked WHERE server = ?1 AND address = ?2", [server, address])?;
+            }
+        }
+        for block in &wanted {
+            if let crate::blocks::Block::Server(name) = block {
+                if name.parse::<std::net::IpAddr>().is_ok() {
+                    Self::keep_address(&tx, name, "", name, 0)?;
+                }
+            }
+        }
+        if !wanted.is_empty() {
+            let mut q = tx.prepare("SELECT host, likely, address, company, max(hour) FROM traffic WHERE lan = 0 AND address != '' GROUP BY host, likely, address, company")?;
+            let mut rows = q.query([])?;
+            while let Some(r) = rows.next()? {
+                let (host, likely, address, company): (String, String, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
+                let server = server_name(&host, &likely, &address);
+                if covered(server, &company) {
+                    Self::keep_address(&tx, server, &company, &address, r.get::<_, i64>(4)? * 3600)?;
+                }
+            }
+        }
+        tx.execute("DELETE FROM blocked WHERE last < (SELECT max(o.last) FROM blocked o WHERE o.server = blocked.server) - ?1", [30 * 86400])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn keep_address(db: &Connection, server: &str, company: &str, address: &str, at: i64) -> rusqlite::Result<usize> {
+        db.execute(
+            "INSERT INTO blocked (server, company, address, last) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT DO UPDATE SET company = CASE WHEN ?2 = '' THEN company ELSE ?2 END, last = max(last, ?4)",
+            params![server, company, address, at],
+        )
+    }
+
+    fn blocked_rows(&self) -> Result<Vec<(String, String, String)>> {
+        let mut q = self.db.prepare("SELECT server, company, address FROM blocked")?;
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn blocked_addresses(&self) -> Result<Vec<crate::blocks::Seen>> {
+        Ok(self.blocked_rows()?.into_iter().map(|(server, company, address)| crate::blocks::Seen { server, company, address }).collect())
+    }
+
+    pub fn looked_up(&self, server: &str, addresses: &[String], at: i64) -> Result<()> {
+        let company: String = self
+            .db
+            .query_row("SELECT company FROM blocked WHERE server = ?1 AND company != '' LIMIT 1", [server], |r| r.get(0))
+            .optional()?
+            .unwrap_or_default();
+        for address in addresses {
+            Self::keep_address(&self.db, server, &company, address, at)?;
+        }
+        Ok(())
     }
 
     pub fn note<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
@@ -580,6 +636,7 @@ impl Store {
     }
 
     pub fn prune(&self, oldest: i64) -> Result<()> {
+        self.remember_blocked()?;
         self.db.execute("DELETE FROM notices WHERE last < ?1", [oldest])?;
         self.db.execute("DELETE FROM watched WHERE kind IN ('outage', 'away') AND last < ?1", [oldest])?;
         self.db.execute("DELETE FROM traffic WHERE hour < ?1", [oldest / 3600])?;
@@ -591,13 +648,14 @@ impl Store {
     }
 
     pub fn erase_traffic(&self) -> Result<()> {
+        self.remember_blocked()?;
         self.db.execute_batch("DELETE FROM traffic; DELETE FROM pulse; DELETE FROM findings; DELETE FROM apps; DELETE FROM sends; DELETE FROM servers; DELETE FROM okay; DELETE FROM notices; DELETE FROM watched; DELETE FROM notes WHERE key IN ('startup_seen', 'remote_seen', 'online_seen'); VACUUM;")?;
         Ok(())
     }
 
     pub fn erase_everything(&self) -> Result<()> {
         self.erase_traffic()?;
-        self.db.execute_batch("DELETE FROM notes; DELETE FROM removal_events; DELETE FROM removals; DELETE FROM breaches; VACUUM;")?;
+        self.db.execute_batch("DELETE FROM blocked; DELETE FROM notes; DELETE FROM removal_events; DELETE FROM removals; DELETE FROM breaches; VACUUM;")?;
         Ok(())
     }
 }
@@ -721,6 +779,77 @@ pub mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+
+    fn sent_to(server: &str, company: &str, address: &str, at: i64) -> HashMap<Bucket, Amount> {
+        let bucket = Bucket {
+            hour: at / 3600,
+            app: "a".into(),
+            process: String::new(),
+            company: company.into(),
+            host: server.into(),
+            likely: String::new(),
+            address: address.into(),
+            port: 443,
+            udp: false,
+            kind: Kind::Web,
+            basis: Basis::Name,
+            wire: Wire::Tls,
+            lan: false,
+        };
+        HashMap::from([(bucket, Amount { sent: 10, received: 10, connections: 1 })])
+    }
+
+    fn addresses(s: &Store) -> Vec<String> {
+        s.blocked_addresses().unwrap().into_iter().map(|x| x.address).collect()
+    }
+
+    #[test]
+    fn blocked_addresses_outlive_the_history_they_came_from() {
+        use crate::blocks::{Block, Blocks};
+        let day = 86_400;
+        let mut s = temp();
+        s.add_traffic(&sent_to("a.example", "Alpha", "203.0.113.5", 0), &HashMap::new(), &[]).unwrap();
+        s.add_traffic(&sent_to("b.example", "Beta", "203.0.113.6", 0), &HashMap::new(), &[]).unwrap();
+        s.add_traffic(&sent_to("c.example", "Gamma", "203.0.113.7", 0), &HashMap::new(), &[]).unwrap();
+        let mut blocks = Blocks::default();
+        blocks.toggle(Block::Server("a.example".into()));
+        blocks.save_as("Work");
+        blocks.switch(None);
+        blocks.toggle(Block::Company("Beta".into()));
+        blocks.toggle(Block::Server("198.51.100.4".into()));
+        s.set_note("blocks", &blocks).unwrap();
+        s.prune(31 * day).unwrap();
+        assert!(s.traffic_since(0).unwrap().is_empty());
+        assert_eq!(addresses(&s), ["198.51.100.4", "203.0.113.5", "203.0.113.6"]);
+        s.erase_traffic().unwrap();
+        assert_eq!(addresses(&s).len(), 3);
+        s.set_note("blocks", &Blocks::default()).unwrap();
+        s.remember_blocked().unwrap();
+        assert!(addresses(&s).is_empty());
+        s.set_note("blocks", &blocks).unwrap();
+        s.remember_blocked().unwrap();
+        s.erase_everything().unwrap();
+        assert!(addresses(&s).is_empty());
+    }
+
+    #[test]
+    fn a_blocked_name_gains_new_addresses_and_drops_ones_it_left_long_ago() {
+        use crate::blocks::{Block, Blocks};
+        let day = 86_400;
+        let mut s = temp();
+        s.add_traffic(&sent_to("a.example", "Alpha", "203.0.113.5", 0), &HashMap::new(), &[]).unwrap();
+        let mut blocks = Blocks::default();
+        blocks.toggle(Block::Company("Alpha".into()));
+        s.set_note("blocks", &blocks).unwrap();
+        s.remember_blocked().unwrap();
+        s.looked_up("a.example", &["203.0.113.8".into()], 29 * day).unwrap();
+        s.prune(29 * day).unwrap();
+        assert_eq!(addresses(&s), ["203.0.113.5", "203.0.113.8"]);
+        assert!(s.blocked_addresses().unwrap().iter().all(|x| x.company == "Alpha"));
+        s.looked_up("a.example", &["203.0.113.8".into()], 31 * day).unwrap();
+        s.remember_blocked().unwrap();
+        assert_eq!(addresses(&s), ["203.0.113.8"]);
+    }
 
     #[test]
     fn erasing_traffic_also_forgets_what_was_watched() {
