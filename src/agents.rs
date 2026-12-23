@@ -60,10 +60,11 @@ impl Step {
 impl Agent {
     pub fn is(&self, step: &Step) -> bool {
         let within = |text: &str| self.paths.iter().any(|p| text.contains(p.as_str()));
+        let named = |file: &str| self.names.iter().any(|n| n == file);
         step.bundle.as_ref().is_some_and(|b| self.bundles.contains(b))
-            || self.names.iter().any(|n| n == step.file())
+            || named(step.file())
             || within(&step.path)
-            || step.script.as_deref().is_some_and(within)
+            || step.script.as_deref().is_some_and(|s| within(s) || named(s.rsplit('/').next().unwrap_or_default()))
     }
 }
 
@@ -235,6 +236,7 @@ mod tests {
         assert!(all.len() >= 10);
         assert!(all.iter().all(|a| !a.bundles.is_empty() || !a.paths.is_empty() || !a.names.is_empty()));
         let mut ids: Vec<&str> = all.iter().map(|a| a.id.as_str()).collect();
+        ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), all.len());
     }
@@ -254,6 +256,22 @@ mod tests {
         assert_eq!(judge(&list, &[node.clone()]), Some(Seen { agent: "pairloom".into(), access: Access::Started, what: "Pairloom".into() }));
         let child = Step { path: "/opt/tools/bin/node".into(), bundle: None, script: Some("/work/build.js".into()) };
         assert_eq!(judge(&list, &[child, node]).unwrap().what, "node · build.js");
+    }
+
+    #[test]
+    fn a_file_that_only_mentions_an_agent_is_not_the_agent() {
+        let list = list();
+        assert_eq!(judge(&list, &[step("/bin/cat"), step("/bin/zsh")]), None);
+        let reader = Step { path: "/usr/bin/less".into(), bundle: None, script: None };
+        assert_eq!(judge(&list, &[reader]), None);
+        let real: Vec<Agent> = serde_json::from_str(include_str!("../data/agents.json")).unwrap();
+        for path in ["/usr/bin/git", "/bin/zsh", "/usr/bin/curl", "/Applications/Marlnote.app/Contents/MacOS/Marlnote", "/opt/tools/bin/node"] {
+            assert!(real.iter().all(|a| !a.is(&step(path))), "{path}");
+        }
+        let named = Step { path: "/opt/tools/bin/python3".into(), bundle: None, script: Some("/opt/tools/bin/aider".into()) };
+        assert_eq!(find(&real, &[named]).map(|(_, a)| a.id.as_str()), Some("aider"));
+        let versioned = step("/opt/tools/share/claude/versions/9.9.9");
+        assert_eq!(find(&real, &[versioned]).map(|(_, a)| a.id.as_str()), Some("claude-code"));
     }
 
     #[test]

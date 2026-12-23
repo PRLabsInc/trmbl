@@ -281,7 +281,7 @@ pub fn chain(pid: i32) -> Vec<crate::agents::Step> {
             let mut known = BUNDLES.lock().ok()?;
             known.get_or_insert_with(HashMap::new).entry(app.clone()).or_insert_with(|| bundle_info(&app).1).clone()
         });
-        let script = process_args(at).and_then(|a| a.into_iter().skip(1).take(3).find(|x| x.starts_with('/')));
+        let script = path.file_name().and_then(|n| script_path(at, &n.to_string_lossy()));
         out.push(crate::agents::Step { path: path.to_string_lossy().to_string(), bundle, script });
         let up = about(at).map(|i| i.pbi_ppid as i32).unwrap_or(0);
         at = if up > 1 { up } else { responsible(at) };
@@ -327,11 +327,30 @@ fn bundle_info(app: &Path) -> (String, Option<String>) {
     (name, (!id.is_empty()).then_some(id))
 }
 
-fn interpreted_script(pid: i32, name: &str) -> Option<String> {
+fn interpreter(name: &str) -> Option<&str> {
     let base = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
-    if !["node", "python", "Python", "ruby", "perl", "deno", "bun", "java"].contains(&base) {
-        return None;
+    ["node", "python", "Python", "ruby", "perl", "deno", "bun", "java"].contains(&base).then_some(base)
+}
+
+fn script_path(pid: i32, name: &str) -> Option<String> {
+    interpreter(name)?;
+    first_script(&process_args(pid)?)
+}
+
+fn first_script(args: &[String]) -> Option<String> {
+    let mut rest = args.iter().skip(1);
+    loop {
+        let arg = rest.next()?;
+        match arg.as_str() {
+            "-e" | "-c" | "-p" | "-E" | "--eval" | "--print" | "-" | "-m" => return None,
+            a if a.starts_with('-') => continue,
+            _ => return Some(arg.clone()),
+        }
     }
+}
+
+fn interpreted_script(pid: i32, name: &str) -> Option<String> {
+    let base = interpreter(name)?;
     let args = process_args(pid)?;
     Some(format!("{base} · {}", script_label(&args[1.min(args.len())..])?))
 }

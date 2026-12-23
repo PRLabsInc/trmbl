@@ -101,7 +101,7 @@ How trmbl keeps to this:
 | Layer | Source | Needs |
 | :--- | :--- | :--- |
 | App, process, size, time and address of each send | macOS network statistics for your apps, `nettop` for system services | Nothing |
-| Which AI agent a program belongs to | The list in `data/agents.json`, matched against the program and each program above it in the chain that started it | Nothing |
+| Which AI agent a program belongs to | The list in `data/agents.json`, matched against the program and each program above it in the chain that started it. An agent is matched by its app's identifier where that was checked on a real install, and otherwise by its app or program name | Nothing |
 | Programs an AI agent started | The list of running programs, read once a second | Nothing |
 | Likely server names | Links in how a program was started | Nothing |
 | Bytes and packets in and out of Wi-Fi, Ethernet and other adapters | `netstat`, every second | Nothing |
@@ -129,10 +129,10 @@ The owner of an address is the network that announces it, from the list in `data
 ## Limits
 
 - Nothing is counted while trmbl is not running. The AI agents page shows each stretch it missed. Closing the window does not stop the count; quitting does.
-- Programs an AI agent starts are found by looking once a second, so one that starts and ends inside a second can be missed. Read that count as at least this many. Connections are a full count.
+- Programs an AI agent starts are found by looking once a second, so one that starts and ends inside a second can be missed. On an agent that is also an editor, the count includes programs you started from it yourself. A program that connects and ends within a moment can be counted under its own name, not the agent's.
 - trmbl cannot see which files an AI agent opens or what it types and clicks. macOS shows that only to tools with Full Disk Access or Accessibility, and trmbl asks for neither.
 - An AI agent is known only if it is in `data/agents.json`. A program started by an agent and then handed to the system, so that nothing above it leads back to the agent, is not counted as the agent's.
-- With **Keep counting from login** on, a staged update installs the next time trmbl quits, which may be at your next restart.
+- trmbl looks for a new version only while its window is open, and a staged update installs when trmbl quits. Started at login and never opened, it does not update.
 - trmbl cannot yet block a single app or ask before an app connects. That needs a part of macOS that only Apple-approved apps may use.
 - Blocks work by address. They stay on when trmbl is closed, but a blocked server that moves to a new address is followed only while trmbl is open. A company's server that this Mac has never used is blocked after its first contact.
 - Name lookups to the DNS servers your Mac is set to use are never blocked, so a block cannot take the whole Mac offline.
