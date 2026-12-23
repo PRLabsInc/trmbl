@@ -106,44 +106,154 @@ impl Shell {
             .child(small(note, &p))
     }
 
+    fn operating_card(&self) -> Option<Div> {
+        let p = self.p;
+        let names: Vec<String> = self.live.agents.iter().filter(|id| agents::named(id).is_some_and(|a| a.operates)).map(|id| self.agent_name(id)).collect();
+        if names.is_empty() {
+            return None;
+        }
+        let verb = if names.len() == 1 { "is" } else { "are" };
+        Some(
+            card(&p)
+                .mt(px(16.))
+                .p(px(16.))
+                .gap(px(4.))
+                .border_color(p.warn)
+                .child(heading(format!("{} {verb} running and can operate this Mac", join(&names, 4))))
+                .child(soft("If you allowed it in System Settings, it can see the screen and use the keyboard and mouse in your other apps. trmbl cannot read what you allowed and cannot see what it does inside those apps. What it connects to and starts is counted below.", &p)),
+        )
+    }
+
+    fn agent_row(&self, i: usize, t: &Tally, inset: f32, line: Vec<f64>, color: gpui::Hsla, cx: &mut Context<Self>) -> Stateful<Div> {
+        let p = self.p;
+        let open = t.agent.clone();
+        let known = agents::named(&t.agent);
+        let about = known.map(|a| format!("{} · {}", a.company, a.works.label())).unwrap_or_default();
+        let running = self.live.agents.contains(&t.agent);
+        let number = |value: String, name: &'static str| div().w(px(108.)).flex_none().flex().flex_col().items_end().gap(px(2.)).child(div().font_weight(FontWeight::MEDIUM).child(value)).child(small(name, &p));
+        div()
+            .id(SharedString::from(format!("agent-{}", t.agent)))
+            .pl(px(16. + inset))
+            .pr(px(16.))
+            .py(px(12.))
+            .flex()
+            .items_center()
+            .gap(px(14.))
+            .cursor_pointer()
+            .when(i > 0, |d| d.border_t_1().border_color(p.line))
+            .hover(move |s| s.bg(p.hover))
+            .child(self.agent_icon(&t.agent, 30.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.))
+                    .child(div().font_weight(FontWeight::MEDIUM).child(self.agent_name(&t.agent)))
+                    .child(small(about, &p))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap(px(5.))
+                            .children(running.then(|| chip("Running now", p.good, p.good.opacity(0.14))))
+                            .children(known.filter(|a| a.operates).map(|_| chip("Can operate this Mac", p.warn, p.warn.opacity(0.14)))),
+                    ),
+            )
+            .child(div().w(px(120.)).flex_none().child(line_chart(chart::smooth(&line), color, gpui::transparent_black(), 30., false)))
+            .child(number(grouped(t.connections.max(0) as u64), "connections"))
+            .child(number(grouped(t.programs.max(0) as u64), "programs started"))
+            .child(number(bytes(t.sent), "sent"))
+            .on_click(cx.listener(move |s, _, _, cx| s.open_agent(open.clone(), cx)))
+    }
+
     pub fn agents_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.p;
-        let rows = self.tallies();
-        let connections: i64 = rows.iter().map(|t| t.connections).sum();
-        let programs: i64 = rows.iter().map(|t| t.programs).sum();
+        let catalog = agents::catalog();
+        let groups = agents::by_company(self.tallies(), catalog);
+        let connections: i64 = groups.iter().map(|g| g.connections).sum();
+        let programs: i64 = groups.iter().map(|g| g.programs).sum();
         let (start, hours) = self.agent_window();
         let lines = agents::hourly(&self.data.agent_hours, &self.live.apps, &self.data.agent_counts, start, hours);
-        let shown: Vec<String> = rows.iter().take(chart::SLOTS).map(|t| t.agent.clone()).collect();
+        let line_of = |id: &str| lines.get(id).cloned().unwrap_or_else(|| vec![0.0; hours]);
+        let shown: Vec<String> = groups.iter().take(chart::SLOTS).map(|g| g.agents[0].agent.clone()).collect();
         let colors = self.agent_colors(&shown);
-        let color = |id: &str| chart::color(colors.get(id).copied().unwrap_or(0), &p);
-        let head = if rows.is_empty() {
+        let color = |company: &str| {
+            let first = groups.iter().find(|g| g.company == company).map(|g| g.agents[0].agent.as_str()).unwrap_or_default();
+            chart::color(colors.get(first).copied().unwrap_or(0), &p)
+        };
+        let company_line = |g: &agents::Rollup| {
+            let mut sum = vec![0.0; hours];
+            for t in &g.agents {
+                for (i, v) in line_of(&t.agent).into_iter().enumerate() {
+                    sum[i] += v;
+                }
+            }
+            sum
+        };
+        let head = if groups.is_empty() {
             format!("No AI agent was active {}", self.range.phrase())
         } else {
-            format!("AI agents made {} and started {} {}", times(connections, "connection", "connections"), times(programs, "program", "programs"), self.range.phrase())
+            format!(
+                "AI agents from {} made {} and started {} {}",
+                count(groups.len(), "company", "companies"),
+                times(connections, "connection", "connections"),
+                times(programs, "program", "programs"),
+                self.range.phrase()
+            )
         };
-        let known = join(&agents::catalog().iter().map(|a| a.name.clone()).collect::<Vec<_>>(), 12);
-        let series: Vec<chart::Series> = shown.iter().map(|id| chart::Series { color: color(id), points: lines.get(id).cloned().unwrap_or_else(|| vec![0.0; hours]) }).collect();
-        let legend: Vec<Div> = rows
+        let known = join(&catalog.iter().map(|a| a.name.clone()).collect::<Vec<_>>(), 12);
+        let series: Vec<chart::Series> = groups.iter().take(chart::SLOTS).map(|g| chart::Series { color: color(&g.company), points: company_line(g) }).collect();
+        let legend: Vec<Div> = groups
             .iter()
             .take(chart::SLOTS)
-            .map(|t| {
+            .map(|g| {
                 div()
                     .flex()
                     .items_center()
                     .gap(px(6.))
                     .text_size(px(12.))
-                    .child(div().w(px(12.)).h(px(2.)).rounded(px(1.)).bg(color(&t.agent)))
-                    .child(named(self.agent_icon(&t.agent, 16.), self.agent_name(&t.agent)))
-                    .child(div().text_color(p.soft).font_weight(FontWeight::MEDIUM).child(grouped(t.accesses().max(0) as u64)))
+                    .child(div().w(px(12.)).h(px(2.)).rounded(px(1.)).bg(color(&g.company)))
+                    .child(self.company_named(&g.company, 16.))
+                    .child(div().text_color(p.soft).font_weight(FontWeight::MEDIUM).child(grouped(g.accesses().max(0) as u64)))
             })
             .collect();
+        let number = |value: String, name: &'static str| div().w(px(108.)).flex_none().flex().flex_col().items_end().gap(px(2.)).child(div().font_weight(FontWeight::SEMIBOLD).child(value)).child(small(name, &p));
+        let mut list: Vec<AnyElement> = vec![];
+        for g in &groups {
+            let grouped_rows = g.agents.len() > 1;
+            if grouped_rows {
+                list.push(
+                    div()
+                        .px(px(16.))
+                        .py(px(12.))
+                        .flex()
+                        .items_center()
+                        .gap(px(14.))
+                        .bg(p.hover.opacity(0.5))
+                        .when(!list.is_empty(), |d| d.border_t_1().border_color(p.line))
+                        .child(div().flex_1().min_w_0().flex().flex_col().gap(px(3.)).child(div().font_weight(FontWeight::SEMIBOLD).child(self.company_named(&g.company, 22.))).child(small(format!("{} together", count(g.agents.len(), "agent", "agents")), &p)))
+                        .child(div().w(px(120.)).flex_none().child(line_chart(chart::smooth(&company_line(g)), color(&g.company), gpui::transparent_black(), 30., false)))
+                        .child(number(grouped(g.connections.max(0) as u64), "connections"))
+                        .child(number(grouped(g.programs.max(0) as u64), "programs started"))
+                        .child(number(bytes(g.sent), "sent"))
+                        .into_any_element(),
+                );
+            }
+            for t in &g.agents {
+                let i = list.len();
+                list.push(self.agent_row(i, t, if grouped_rows { 22. } else { 0. }, line_of(&t.agent), color(&g.company), cx).into_any_element());
+            }
+        }
         div()
             .flex()
             .flex_col()
             .child(div().flex().items_start().gap(px(16.)).child(div().flex_1().min_w_0().child(title(head))).child(self.ranges(cx)))
             .child(soft("trmbl knows an AI agent by its app or its program, from a list inside the app. A program counts as the agent's when the agent started it, directly or through a shell.", &p).mt(px(8.)))
             .child(self.counting_note())
-            .child(if rows.is_empty() {
+            .children(self.operating_card())
+            .child(if groups.is_empty() {
                 div().mt(px(16.)).child(parts::empty(format!("trmbl looks for {known}."), &p)).into_any_element()
             } else {
                 div()
@@ -154,36 +264,12 @@ impl Shell {
                             .mt(px(16.))
                             .p(px(16.))
                             .gap(px(10.))
-                            .child(small(format!("Connections and programs started, by hour, from {} to {}", when(start * 3600), when((start + hours as i64) * 3600 - 1)), &p))
+                            .child(small(format!("Connections and programs started by each company's agents, by hour, from {} to {}", when(start * 3600), when((start + hours as i64) * 3600 - 1)), &p))
                             .child(chart::counts(series, 180., &p))
                             .child(div().flex().flex_wrap().gap_x(px(18.)).gap_y(px(6.)).children(legend))
                             .child(small("The scale is stretched near zero so quiet agents show.", &p)),
                     )
-                    .child(card(&p).mt(px(14.)).children(rows.iter().enumerate().map(|(i, t)| {
-                        let open = t.agent.clone();
-                        let about = match agents::named(&t.agent) {
-                            Some(a) => format!("{} · {}", a.company, a.works.label()),
-                            None => String::new(),
-                        };
-                        let number = |value: String, name: &'static str| div().w(px(108.)).flex_none().flex().flex_col().items_end().gap(px(2.)).child(div().font_weight(FontWeight::MEDIUM).child(value)).child(small(name, &p));
-                        div()
-                            .id(SharedString::from(format!("agent-{}", t.agent)))
-                            .px(px(16.))
-                            .py(px(12.))
-                            .flex()
-                            .items_center()
-                            .gap(px(14.))
-                            .cursor_pointer()
-                            .when(i > 0, |d| d.border_t_1().border_color(p.line))
-                            .hover(move |s| s.bg(p.hover))
-                            .child(self.agent_icon(&t.agent, 30.))
-                            .child(div().flex_1().min_w_0().flex().flex_col().gap(px(3.)).child(div().font_weight(FontWeight::MEDIUM).child(self.agent_name(&t.agent))).child(small(about, &p)))
-                            .child(div().w(px(120.)).flex_none().child(line_chart(chart::smooth(lines.get(&t.agent).map(Vec::as_slice).unwrap_or_default()), color(&t.agent), gpui::transparent_black(), 30., false)))
-                            .child(number(grouped(t.connections.max(0) as u64), "connections"))
-                            .child(number(grouped(t.programs.max(0) as u64), "programs started"))
-                            .child(number(bytes(t.sent), "sent"))
-                            .on_click(cx.listener(move |s, _, _, cx| s.open_agent(open.clone(), cx)))
-                    })))
+                    .child(card(&p).mt(px(14.)).overflow_hidden().children(list))
                     .into_any_element()
             })
             .child(self.counted_how())

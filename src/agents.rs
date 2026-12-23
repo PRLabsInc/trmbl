@@ -34,6 +34,8 @@ pub struct Agent {
     pub paths: Vec<String>,
     #[serde(default)]
     pub names: Vec<String>,
+    #[serde(default)]
+    pub operates: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -175,6 +177,50 @@ pub fn tally<'a>(traffic: impl Iterator<Item = &'a (Bucket, Amount)>, apps: &Has
     out
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct Rollup {
+    pub company: String,
+    pub agents: Vec<Tally>,
+    pub connections: i64,
+    pub programs: i64,
+    pub starts: i64,
+    pub sent: i64,
+    pub servers: BTreeSet<String>,
+}
+
+impl Rollup {
+    pub fn accesses(&self) -> i64 {
+        self.connections + self.programs + self.starts
+    }
+}
+
+pub fn company_of<'a>(list: &'a [Agent], agent: &'a str) -> &'a str {
+    list.iter().find(|a| a.id == agent).map(|a| a.company.as_str()).unwrap_or(agent)
+}
+
+pub fn by_company(rows: Vec<Tally>, list: &[Agent]) -> Vec<Rollup> {
+    let mut out: Vec<Rollup> = vec![];
+    for t in rows {
+        let company = company_of(list, &t.agent).to_string();
+        let at = match out.iter().position(|r| r.company == company) {
+            Some(at) => at,
+            None => {
+                out.push(Rollup { company, ..Default::default() });
+                out.len() - 1
+            }
+        };
+        let r = &mut out[at];
+        r.connections += t.connections;
+        r.programs += t.programs;
+        r.starts += t.starts;
+        r.sent += t.sent;
+        r.servers.extend(t.servers.iter().cloned());
+        r.agents.push(t);
+    }
+    out.sort_by(|a, b| b.accesses().cmp(&a.accesses()).then(a.company.cmp(&b.company)));
+    out
+}
+
 pub fn hourly(connections: &[(i64, String, i64)], apps: &HashMap<String, AppInfo>, counts: &[(i64, Seen, i64)], start: i64, hours: usize) -> HashMap<String, Vec<f64>> {
     let mut out: HashMap<String, Vec<f64>> = HashMap::new();
     let mut add = |agent: &str, hour: i64, n: i64| {
@@ -204,13 +250,36 @@ pub struct Watch {
 }
 
 impl Watch {
-    pub fn fresh(&mut self, running: &[(i32, u64)]) -> Vec<i32> {
+    pub fn look(&mut self, running: &[(i32, u64)]) -> Look {
         let new: Vec<i32> = running.iter().filter(|(pid, start)| self.known.get(pid) != Some(start)).map(|(pid, _)| *pid).collect();
         self.known = running.iter().copied().collect();
-        if !std::mem::replace(&mut self.primed, true) {
-            return vec![];
-        }
-        new
+        Look { new, first: !std::mem::replace(&mut self.primed, true) }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Look {
+    pub new: Vec<i32>,
+    pub first: bool,
+}
+
+#[derive(Default)]
+pub struct Active {
+    own: HashMap<i32, String>,
+}
+
+impl Active {
+    pub fn note(&mut self, pid: i32, seen: Option<&Seen>) {
+        match seen.filter(|s| s.access == Access::Started) {
+            Some(s) => self.own.insert(pid, s.agent.clone()),
+            None => self.own.remove(&pid),
+        };
+    }
+
+    pub fn now(&mut self, running: &[(i32, u64)]) -> Vec<String> {
+        self.own.retain(|pid, _| running.iter().any(|(p, _)| p == pid));
+        let ids: BTreeSet<String> = self.own.values().cloned().collect();
+        ids.into_iter().collect()
     }
 }
 
@@ -292,10 +361,40 @@ mod tests {
     #[test]
     fn only_programs_that_appear_after_the_first_look_are_new() {
         let mut watch = Watch::default();
-        assert!(watch.fresh(&[(10, 100), (11, 100)]).is_empty());
-        assert_eq!(watch.fresh(&[(10, 100), (11, 100), (12, 105)]), vec![12]);
-        assert!(watch.fresh(&[(10, 100), (12, 105)]).is_empty());
-        assert_eq!(watch.fresh(&[(10, 100), (11, 230)]), vec![11]);
+        assert_eq!(watch.look(&[(10, 100), (11, 100)]), Look { new: vec![10, 11], first: true });
+        assert_eq!(watch.look(&[(10, 100), (11, 100), (12, 105)]), Look { new: vec![12], first: false });
+        assert!(watch.look(&[(10, 100), (12, 105)]).new.is_empty());
+        assert_eq!(watch.look(&[(10, 100), (11, 230)]).new, vec![11]);
+    }
+
+    #[test]
+    fn an_agent_is_running_until_its_own_program_ends() {
+        let mut active = Active::default();
+        active.note(10, Some(&seen("pairloom", Access::Started, "Pairloom")));
+        active.note(11, Some(&seen("pairloom", Access::Program, "git")));
+        active.note(12, Some(&seen("codewren", Access::Started, "Codewren")));
+        active.note(13, None);
+        assert_eq!(active.now(&[(10, 1), (11, 1), (12, 1), (13, 1)]), ["codewren", "pairloom"]);
+        assert_eq!(active.now(&[(11, 1), (12, 1)]), ["codewren"]);
+        active.note(12, None);
+        assert!(active.now(&[(11, 1), (12, 9)]).is_empty());
+    }
+
+    #[test]
+    fn agents_of_one_company_add_up_and_share_their_servers() {
+        let list: Vec<Agent> = serde_json::from_str(
+            r#"[{"id":"pairloom","name":"Pairloom","company":"Northmodel","works":"code","names":["pairloom"]},
+                {"id":"glidepath","name":"Glidepath","company":"Northmodel","works":"chat","names":["glidepath"],"operates":true},
+                {"id":"codewren","name":"Codewren","company":"Lanternworks","works":"code","names":["codewren"]}]"#,
+        )
+        .unwrap();
+        assert!(list[1].operates && !list[0].operates);
+        let row = |agent: &str, connections: i64, programs: i64, servers: &[&str]| Tally { agent: agent.into(), connections, programs, servers: servers.iter().map(|s| s.to_string()).collect(), ..Default::default() };
+        let rows = vec![row("codewren", 30, 0, &["a.example"]), row("pairloom", 20, 5, &["api.example", "b.example"]), row("glidepath", 8, 0, &["api.example"]), row("stray", 1, 0, &[])];
+        let groups = by_company(rows, &list);
+        assert_eq!(groups.iter().map(|g| (g.company.as_str(), g.accesses(), g.agents.len())).collect::<Vec<_>>(), [("Northmodel", 33, 2), ("Lanternworks", 30, 1), ("stray", 1, 1)]);
+        assert_eq!(groups[0].servers.len(), 2);
+        assert_eq!((groups[0].connections, groups[0].programs), (28, 5));
     }
 
     fn app(id: &str, agent: Option<&str>) -> (String, AppInfo) {

@@ -27,7 +27,7 @@ What trmbl learns about your apps and your network is stored on your Mac, encryp
 | :--- | :--- |
 | **Right now** | Every app that sent data in the last 20 seconds, how much, and the servers and companies that received it |
 | **Apps, companies, servers** | Where each app's data went this hour, today, over 7 days or since you installed trmbl, with every server on a world map |
-| **AI agents** | How many connections each AI agent made, how many programs it started and how often it ran, by hour, with the programs it started and where they connected |
+| **AI agents** | How many connections each AI agent made, how many programs it started and how often it ran, by hour and added up per company, with the programs it started and where they connected. It says when an agent that can operate the Mac is running |
 | **Worth a look** | The odd ones, each with its reason: data sent in the open, a program running from a temporary folder, an address with no listed owner, a tracker |
 | **Look inside** | Pick an app and trmbl tells you what it sends: a prompt, a photo, a location, an ID for your Mac. Contents are shown to you and never saved |
 | **Blocked** | Block a server, a company or a country for every app, both ways, through macOS's own firewall. Save block lists as profiles |
@@ -102,6 +102,7 @@ How trmbl keeps to this:
 | :--- | :--- | :--- |
 | App, process, size, time and address of each send | macOS network statistics for your apps, `nettop` for system services | Nothing |
 | Which AI agent a program belongs to | The list in `data/agents.json`, matched against the program and each program above it in the chain that started it. An agent is matched by its app's identifier where that was checked on a real install, and otherwise by its app or program name | Nothing |
+| Whether an AI agent can operate the Mac | A mark in `data/agents.json` for agents whose makers say they can see the screen and use the keyboard and mouse. trmbl shows it while that agent is running | Nothing |
 | Programs an AI agent started | The list of running programs, read once a second | Nothing |
 | Likely server names | Links in how a program was started | Nothing |
 | Bytes and packets in and out of Wi-Fi, Ethernet and other adapters | `netstat`, every second | Nothing |
@@ -130,6 +131,7 @@ The owner of an address is the network that announces it, from the list in `data
 
 - Nothing is counted while trmbl is not running. The AI agents page shows each stretch it missed. Closing the window does not stop the count; quitting does.
 - Programs an AI agent starts are found by looking once a second, so one that starts and ends inside a second can be missed. On an agent that is also an editor, the count includes programs you started from it yourself. A program that connects and ends within a moment can be counted under its own name, not the agent's.
+- trmbl says when an agent that can operate the Mac is running. It cannot tell whether you allowed it to, or whether it is doing so right now. macOS does not show a tool without Accessibility which program a click or key press came from.
 - trmbl cannot see which files an AI agent opens or what it types and clicks. macOS shows that only to tools with Full Disk Access or Accessibility, and trmbl asks for neither.
 - An AI agent is known only if it is in `data/agents.json`. A program started by an agent and then handed to the system, so that nothing above it leads back to the agent, is not counted as the agent's.
 - trmbl looks for a new version only while its window is open, and a staged update installs when trmbl quits. Started at login and never opened, it does not update.
