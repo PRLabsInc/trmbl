@@ -462,7 +462,7 @@ impl Ledger {
             self.into_tor(&flow, &app);
             return;
         }
-        if !self.live.apps.get(&app.id).is_some_and(|a| a.name == app.name && a.path == app.path) {
+        if !self.live.apps.get(&app.id).is_some_and(|a| a.name == app.name && a.path == app.path && a.agent == app.agent) {
             self.live.apps.insert(app.id.clone(), app.clone());
             self.new_apps.push(app.clone());
         }
@@ -679,7 +679,7 @@ impl Ledger {
     }
 
     fn meet(&mut self, app: &AppInfo) {
-        if !self.live.apps.get(&app.id).is_some_and(|a| a.name == app.name && a.path == app.path) {
+        if !self.live.apps.get(&app.id).is_some_and(|a| a.name == app.name && a.path == app.path && a.agent == app.agent) {
             self.live.apps.insert(app.id.clone(), app.clone());
             self.new_apps.push(app.clone());
         }
@@ -1135,7 +1135,7 @@ mod tests {
     use super::*;
 
     fn app(name: &str) -> AppInfo {
-        AppInfo { id: name.into(), name: name.into(), class: AppClass::App, path: name.into(), bundle_id: Some(name.into()), via: None, signer: crate::apps::Signer::NotChecked }
+        AppInfo { id: name.into(), name: name.into(), class: AppClass::App, path: name.into(), bundle_id: Some(name.into()), via: None, signer: crate::apps::Signer::NotChecked, agent: None }
     }
 
     fn flow(key: u64, remote: &str, sent: u64) -> Flow {

@@ -160,6 +160,31 @@ impl Engine {
                 std::thread::sleep(Duration::from_secs(1));
             }
         })?;
+        let counter = Arc::downgrade(&engine);
+        std::thread::Builder::new().name("agents".into()).spawn(move || {
+            let started = now();
+            let mut watch = crate::agents::Watch::default();
+            let mut pending: std::collections::HashMap<(i64, crate::agents::Seen), i64> = Default::default();
+            let mut ticks = 0u64;
+            while let Some(engine) = counter.upgrade().filter(|_| !demo) {
+                for pid in watch.fresh(&crate::apps::running()) {
+                    if let Some(seen) = crate::agents::judge(crate::agents::catalog(), &crate::apps::chain(pid)) {
+                        *pending.entry((now() / 3600, seen)).or_default() += 1;
+                    }
+                }
+                if ticks.is_multiple_of(5) {
+                    if let Ok(mut store) = engine.store.lock() {
+                        if store.add_agent_counts(&pending).is_ok() {
+                            pending.clear();
+                        }
+                        let _ = store.beat(started, now());
+                    }
+                }
+                ticks += 1;
+                drop(engine);
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        })?;
         let blocker = Arc::downgrade(&engine);
         std::thread::Builder::new().name("blocks".into()).spawn(move || {
             while let Some(engine) = blocker.upgrade().filter(|_| !demo) {

@@ -47,16 +47,22 @@ struct Maker {
     signer: &'static str,
     class: AppClass,
     icon: &'static [u8],
+    agent: &'static str,
+    via: &'static str,
 }
 
 const fn app(id: &'static str, name: &'static str, path: &'static str, signer: &'static str, icon: &'static [u8]) -> Maker {
-    Maker { id, name, path, signer, class: AppClass::App, icon }
+    Maker { id, name, path, signer, class: AppClass::App, icon, agent: "", via: "" }
 }
 
-static APPS: [Maker; 8] = [
+const fn tool(id: &'static str, name: &'static str, path: &'static str, agent: &'static str, via: &'static str) -> Maker {
+    Maker { id, name, path, signer: "Example Tools", class: AppClass::Tool, icon: &[], agent, via }
+}
+
+static APPS: [Maker; 12] = [
     app("example.marlnote", "Marlnote", "/Applications/Marlnote.app", "Marlnote Works", include_bytes!("../assets/demo/marlnote.png")),
     app("example.fernbrowse", "Fernbrowse", "/Applications/Fernbrowse.app", "Fernbrowse Project", include_bytes!("../assets/demo/fernbrowse.png")),
-    app("example.codewren", "Codewren", "/Applications/Codewren.app", "Codewren Labs", include_bytes!("../assets/demo/codewren.png")),
+    Maker { agent: "codewren", ..app("example.codewren", "Codewren", "/Applications/Codewren.app", "Codewren Labs", include_bytes!("../assets/demo/codewren.png")) },
     app("example.chirrupy", "Chirrupy", "/Applications/Chirrupy.app", "Chirrupy Chat", include_bytes!("../assets/demo/chirrupy.png")),
     app("example.tonelark", "Tonelark", "/Applications/Tonelark.app", "Tonelark Audio", include_bytes!("../assets/demo/tonelark.png")),
     app("example.pixmoth", "Pixmoth", "/Applications/Pixmoth.app", "Pixmoth Studio", include_bytes!("../assets/demo/pixmoth.png")),
@@ -68,7 +74,13 @@ static APPS: [Maker; 8] = [
         signer: "",
         class: AppClass::Tool,
         icon: include_bytes!("../assets/demo/grabmitten.png"),
+        agent: "",
+        via: "",
     },
+    tool("/opt/pairloom/bin/pairloom", "pairloom", "/opt/pairloom/bin/pairloom", "pairloom", ""),
+    tool("/usr/bin/curl@pairloom", "curl", "/usr/bin/curl", "pairloom", "Pairloom"),
+    tool("/usr/bin/git@pairloom", "git", "/usr/bin/git", "pairloom", "Pairloom"),
+    tool("/opt/tinkerbyte/bin/tinkerbyte", "tinkerbyte", "/opt/tinkerbyte/bin/tinkerbyte", "tinkerbyte", ""),
 ];
 
 struct Line {
@@ -92,7 +104,7 @@ const fn line(app: usize, process: &'static str, company: &'static str, host: &'
     Line { app, process, company, host, address, port: 443, udp: false, kind, basis: Basis::Name, wire, hourly, back, every }
 }
 
-static LINES: [Line; 16] = [
+static LINES: [Line; 20] = [
     line(0, "Marlnote", "Marlnote", "sync.marlnote.example", "203.0.113.20", Kind::Sync, Wire::Tls, 4_200_000, 0.4, 7),
     line(0, "Marlnote Helper", "Clicktapir", "events.clicktapir.example", "198.51.100.41", Kind::Analytics, Wire::Tls, 310_000, 0.1, 60),
     line(1, "Fernbrowse", "Stackpelican", "files.stackpelican.example", "203.0.113.60", Kind::Browser, Wire::Tls, 2_600_000, 8.0, 5),
@@ -108,10 +120,17 @@ static LINES: [Line; 16] = [
     line(5, "Pixmoth", "Pixmoth", "updates.pixmoth.example", "203.0.113.200", Kind::Updates, Wire::Tls, 22_000, 12.0, 120),
     Line { port: 80, basis: Basis::Port, ..line(6, "Skydoodle", "oldskies.example", "feed.oldskies.example", "198.51.100.12", Kind::Open, Wire::Plain, 64_000, 2.0, 20) },
     line(7, "grabmitten", "dropmitten.example", "in.dropmitten.example", "198.51.100.222", Kind::Web, Wire::Tls, 3_400_000, 0.02, 15),
+    line(8, "pairloom", "Northmodel", "api.northmodel.example", "203.0.113.210", Kind::Ai, Wire::Tls, 9_800_000, 0.6, 4),
+    line(9, "curl", "dropmitten.example", "paste.dropmitten.example", "198.51.100.223", Kind::Web, Wire::Tls, 48_000, 0.02, 600),
+    line(10, "git", "Forgehall", "git.forgehall.example", "203.0.113.220", Kind::Sync, Wire::Tls, 310_000, 2.0, 300),
+    line(11, "tinkerbyte", "Tinkerbyte", "models.tinkerbyte.example", "203.0.113.230", Kind::Updates, Wire::Tls, 512_000, 30.0, 900),
     Line { port: 9443, basis: Basis::Address, ..line(6, "Skydoodle Helper", "192.0.2.77", "", "192.0.2.77", Kind::Encrypted, Wire::Other, 41_000, 0.2, 45) },
 ];
 
-const OWNED: [(&str, &str); 11] = [
+const OWNED: [(&str, &str); 14] = [
+    ("northmodel.example", "Northmodel"),
+    ("forgehall.example", "Forgehall"),
+    ("tinkerbyte.example", "Tinkerbyte"),
     ("marlnote.example", "Marlnote"),
     ("clicktapir.example", "Clicktapir"),
     ("stackpelican.example", "Stackpelican"),
@@ -124,6 +143,15 @@ const OWNED: [(&str, &str); 11] = [
     ("fernbrowse.example", "Fernbrowse"),
     ("skydoodle.example", "Skydoodle"),
 ];
+
+pub fn agents() -> Vec<crate::agents::Agent> {
+    serde_json::from_str(
+        r#"[{"id":"pairloom","name":"Pairloom","company":"Northmodel","works":"code","names":["pairloom"]},
+            {"id":"codewren","name":"Codewren","company":"Codewren","works":"code","bundles":["example.codewren"]},
+            {"id":"tinkerbyte","name":"Tinkerbyte","company":"Tinkerbyte","works":"local","names":["tinkerbyte"]}]"#,
+    )
+    .expect("demo agents")
+}
 
 pub fn service(host: &str) -> Option<(&'static str, Kind)> {
     if !on() {
@@ -141,8 +169,9 @@ fn info(m: &Maker) -> AppInfo {
         class: m.class,
         path: m.path.into(),
         bundle_id: (m.class == AppClass::App).then(|| m.id.into()),
-        via: None,
+        via: (!m.via.is_empty()).then(|| m.via.into()),
         signer: if m.signer.is_empty() { Signer::Unsigned } else { Signer::Team(m.signer.into()) },
+        agent: (!m.agent.is_empty()).then(|| m.agent.into()),
     }
 }
 
@@ -184,17 +213,41 @@ fn bucket(l: &Line, hour: i64) -> Bucket {
 pub fn seed(store: &mut Store, icons: &Path, at: i64) -> Result<()> {
     for m in &APPS {
         store.save_app(&info(m))?;
-        std::fs::write(crate::apps::icon_path(icons, m.id), m.icon)?;
+        if !m.icon.is_empty() {
+            std::fs::write(crate::apps::icon_path(icons, m.id), m.icon)?;
+        }
     }
     if store.note::<bool>("demo").unwrap_or(false) {
         return Ok(());
     }
     store.set_note("demo", &true)?;
+    let mut seen: HashMap<(i64, crate::agents::Seen), i64> = HashMap::new();
+    let mut saw = |back: i64, agent: &str, access: crate::agents::Access, what: &str, times: i64| {
+        if times > 0 {
+            seen.insert((at / 3600 - back, crate::agents::Seen { agent: agent.into(), access, what: what.into() }), times);
+        }
+    };
+    for back in 0..24i64 {
+        let busy = 1 + (back * 7) % 5;
+        let quiet = (back + 2) % 6;
+        for (what, times) in [("git", 3 * busy), ("zsh", 4 * busy), ("node · build.js", busy), ("curl", busy / 2)] {
+            saw(back, "pairloom", crate::agents::Access::Program, what, times);
+        }
+        for (what, times) in [("git", quiet), ("rg", 2 * quiet)] {
+            saw(back, "codewren", crate::agents::Access::Program, what, times);
+        }
+    }
+    for (agent, name, back) in [("pairloom", "Pairloom", 1), ("pairloom", "Pairloom", 9), ("codewren", "Codewren", 5), ("tinkerbyte", "Tinkerbyte", 11)] {
+        saw(back, agent, crate::agents::Access::Started, name, 1);
+    }
+    store.add_agent_counts(&seen)?;
+    store.beat(at - 30 * 3600, at - 4 * 3600)?;
+    store.beat(at - 4 * 3600 + 1500, at)?;
     let mut traffic: HashMap<Bucket, Amount> = HashMap::new();
     let mut pulses: HashMap<(i64, String), i64> = HashMap::new();
     let mut sends: Vec<Send> = vec![];
     for (i, l) in LINES.iter().enumerate() {
-        let rare = l.app >= 6;
+        let rare = l.app == 6 || l.app == 7;
         for minute in (0..24 * 60i64).rev() {
             let when = at - minute * 60;
             let awake = 0.25 + 0.75 * ((minute as f64 / 260.0 + i as f64).sin().abs());

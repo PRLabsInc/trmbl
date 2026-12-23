@@ -17,6 +17,7 @@ use gpui_component::{Icon, IconName, Sizable};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
+mod agents;
 #[cfg(test)]
 mod tests;
 

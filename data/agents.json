@@ -1,0 +1,12 @@
+[
+  {"id": "claude-code", "name": "Claude Code", "company": "Anthropic", "works": "code", "bundles": ["com.anthropic.claude-code"], "paths": ["/claude-code", "/.claude/local/"]},
+  {"id": "claude", "name": "Claude", "company": "Anthropic", "works": "chat", "bundles": ["com.anthropic.claudefordesktop"]},
+  {"id": "codex", "name": "Codex", "company": "OpenAI", "works": "code", "bundles": ["com.openai.codex"], "paths": ["/@openai/codex/"], "names": ["codex"]},
+  {"id": "chatgpt", "name": "ChatGPT", "company": "OpenAI", "works": "chat", "bundles": ["com.openai.chat"]},
+  {"id": "cursor", "name": "Cursor", "company": "Anysphere", "works": "code", "bundles": ["com.todesktop.230313mzl4w4u92"], "names": ["cursor-agent"]},
+  {"id": "windsurf", "name": "Windsurf", "company": "Windsurf", "works": "code", "bundles": ["com.exafunction.windsurf"]},
+  {"id": "gemini-cli", "name": "Gemini CLI", "company": "Google", "works": "code", "paths": ["/@google/gemini-cli/"]},
+  {"id": "aider", "name": "Aider", "company": "Aider", "works": "code", "paths": ["/aider-chat/", "/bin/aider"]},
+  {"id": "ollama", "name": "Ollama", "company": "Ollama", "works": "local", "bundles": ["com.electron.ollama"], "names": ["ollama"]},
+  {"id": "lm-studio", "name": "LM Studio", "company": "Element Labs", "works": "local", "bundles": ["ai.elementlabs.lmstudio"]}
+]

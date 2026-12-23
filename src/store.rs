@@ -214,6 +214,8 @@ impl Store {
              INSERT INTO main.pulse SELECT * FROM earlier.pulse WHERE true ON CONFLICT DO UPDATE SET sent = sent + excluded.sent;
              INSERT OR IGNORE INTO main.findings SELECT * FROM earlier.findings;
              INSERT OR IGNORE INTO main.notes SELECT * FROM earlier.notes;
+             INSERT INTO main.agent_counts SELECT * FROM earlier.agent_counts WHERE true ON CONFLICT DO UPDATE SET times = times + excluded.times;
+             INSERT OR IGNORE INTO main.spans SELECT * FROM earlier.spans;
              COMMIT;",
         );
         if done.is_err() {
@@ -241,7 +243,11 @@ impl Store {
         }
         db.execute_batch(
             "CREATE TABLE IF NOT EXISTS apps (
-                id TEXT PRIMARY KEY, name TEXT NOT NULL, class TEXT NOT NULL, path TEXT NOT NULL, bundle_id TEXT, via TEXT, signer TEXT NOT NULL);
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, class TEXT NOT NULL, path TEXT NOT NULL, bundle_id TEXT, via TEXT, signer TEXT NOT NULL, agent TEXT);
+             CREATE TABLE IF NOT EXISTS agent_counts (
+                hour INTEGER NOT NULL, agent TEXT NOT NULL, access TEXT NOT NULL, what TEXT NOT NULL, times INTEGER NOT NULL,
+                PRIMARY KEY (hour, agent, access, what)) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS spans (start INTEGER PRIMARY KEY, last INTEGER NOT NULL) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS traffic (
                 hour INTEGER NOT NULL, app TEXT NOT NULL, process TEXT NOT NULL, company TEXT NOT NULL, host TEXT NOT NULL,
                 likely TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL, udp INTEGER NOT NULL, kind TEXT NOT NULL,
@@ -282,6 +288,9 @@ impl Store {
                 kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL,
                 PRIMARY KEY (kind, key)) WITHOUT ROWID;",
         )?;
+        if db.query_row("SELECT count(*) = 0 FROM pragma_table_info('apps') WHERE name = 'agent'", [], |r| r.get(0))? {
+            db.execute_batch("ALTER TABLE apps ADD COLUMN agent TEXT;")?;
+        }
         if old {
             db.execute_batch(
                 "INSERT OR IGNORE INTO traffic SELECT hour, app, '', company, host, '', address, port, 0, kind, basis, 'unseen', lan,
@@ -296,15 +305,15 @@ impl Store {
 
     pub fn save_app(&self, app: &AppInfo) -> Result<()> {
         self.db.execute(
-            "INSERT INTO apps (id, name, class, path, bundle_id, via, signer) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT (id) DO UPDATE SET name = ?2, class = ?3, path = ?4, bundle_id = ?5, via = coalesce(?6, via), signer = ?7",
-            params![app.id, app.name, app.class.id(), app.path, app.bundle_id, app.via, app.signer.text()],
+            "INSERT INTO apps (id, name, class, path, bundle_id, via, signer, agent) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT (id) DO UPDATE SET name = ?2, class = ?3, path = ?4, bundle_id = ?5, via = coalesce(?6, via), signer = ?7, agent = coalesce(?8, agent)",
+            params![app.id, app.name, app.class.id(), app.path, app.bundle_id, app.via, app.signer.text(), app.agent],
         )?;
         Ok(())
     }
 
     pub fn apps(&self) -> Result<HashMap<String, AppInfo>> {
-        let mut q = self.db.prepare("SELECT id, name, class, path, bundle_id, via, signer FROM apps")?;
+        let mut q = self.db.prepare("SELECT id, name, class, path, bundle_id, via, signer, agent FROM apps")?;
         let rows = q.query_map([], |r| {
             Ok(AppInfo {
                 id: r.get(0)?,
@@ -314,6 +323,7 @@ impl Store {
                 bundle_id: r.get(4)?,
                 via: r.get(5)?,
                 signer: Signer::from_text(&r.get::<_, String>(6)?),
+                agent: r.get(7)?,
             })
         })?;
         Ok(rows.filter_map(|r| r.ok()).map(|a| (a.id.clone(), a)).collect())
@@ -635,6 +645,45 @@ impl Store {
         Ok(())
     }
 
+    pub fn add_agent_counts(&mut self, rows: &HashMap<(i64, crate::agents::Seen), i64>) -> Result<()> {
+        let tx = self.db.transaction()?;
+        for ((hour, seen), times) in rows {
+            tx.execute(
+                "INSERT INTO agent_counts (hour, agent, access, what, times) VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT DO UPDATE SET times = times + excluded.times",
+                params![hour, seen.agent, seen.access.id(), seen.what, times],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn agent_counts_in(&self, hour: i64, until: i64) -> Result<Vec<(i64, crate::agents::Seen, i64)>> {
+        let mut q = self.db.prepare("SELECT hour, agent, access, what, times FROM agent_counts WHERE hour >= ?1 AND hour < ?2 ORDER BY hour, agent, access, what")?;
+        let rows = q.query_map([hour, until], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, i64>(4)?)))?;
+        Ok(rows
+            .filter_map(|r| r.ok())
+            .filter_map(|(hour, agent, access, what, times)| Some((hour, crate::agents::Seen { agent, access: crate::agents::Access::from_id(&access)?, what }, times)))
+            .collect())
+    }
+
+    pub fn connections_by_hour(&self, hour: i64, until: i64) -> Result<Vec<(i64, String, i64)>> {
+        let mut q = self.db.prepare("SELECT hour, app, sum(connections) FROM traffic WHERE hour >= ?1 AND hour < ?2 AND lan = 0 GROUP BY hour, app ORDER BY hour, app")?;
+        let rows = q.query_map([hour, until], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
+    pub fn beat(&self, start: i64, now: i64) -> Result<()> {
+        self.db.execute("INSERT INTO spans (start, last) VALUES (?1, ?2) ON CONFLICT (start) DO UPDATE SET last = ?2", [start, now])?;
+        Ok(())
+    }
+
+    pub fn spans(&self) -> Result<Vec<(i64, i64)>> {
+        let mut q = self.db.prepare("SELECT start, last FROM spans ORDER BY start")?;
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.filter_map(|r| r.ok()).collect())
+    }
+
     pub fn prune(&self, oldest: i64) -> Result<()> {
         self.remember_blocked()?;
         self.db.execute("DELETE FROM notices WHERE last < ?1", [oldest])?;
@@ -642,6 +691,8 @@ impl Store {
         self.db.execute("DELETE FROM traffic WHERE hour < ?1", [oldest / 3600])?;
         self.db.execute("DELETE FROM pulse WHERE minute < ?1", [oldest.max(jiff::Timestamp::now().as_second() - 8 * 86400) / 60])?;
         self.db.execute("DELETE FROM findings WHERE at < ?1", [oldest])?;
+        self.db.execute("DELETE FROM agent_counts WHERE hour < ?1", [oldest / 3600])?;
+        self.db.execute("DELETE FROM spans WHERE last < ?1", [oldest])?;
         self.db.execute("DELETE FROM sends WHERE at < ?1", [oldest.max(jiff::Timestamp::now().as_second() - 7 * 86400)])?;
         self.db.execute("DELETE FROM sends WHERE id <= (SELECT max(id) - 400000 FROM sends)", [])?;
         Ok(())
@@ -649,7 +700,7 @@ impl Store {
 
     pub fn erase_traffic(&self) -> Result<()> {
         self.remember_blocked()?;
-        self.db.execute_batch("DELETE FROM traffic; DELETE FROM pulse; DELETE FROM findings; DELETE FROM apps; DELETE FROM sends; DELETE FROM servers; DELETE FROM okay; DELETE FROM notices; DELETE FROM watched; DELETE FROM notes WHERE key IN ('startup_seen', 'remote_seen', 'online_seen'); VACUUM;")?;
+        self.db.execute_batch("DELETE FROM traffic; DELETE FROM pulse; DELETE FROM findings; DELETE FROM agent_counts; DELETE FROM spans; DELETE FROM apps; DELETE FROM sends; DELETE FROM servers; DELETE FROM okay; DELETE FROM notices; DELETE FROM watched; DELETE FROM notes WHERE key IN ('startup_seen', 'remote_seen', 'online_seen'); VACUUM;")?;
         Ok(())
     }
 
@@ -849,6 +900,85 @@ pub mod tests {
         s.looked_up("a.example", &["203.0.113.8".into()], 31 * day).unwrap();
         s.remember_blocked().unwrap();
         assert_eq!(addresses(&s), ["203.0.113.8"]);
+    }
+
+    fn seen(agent: &str, access: crate::agents::Access, what: &str) -> crate::agents::Seen {
+        crate::agents::Seen { agent: agent.into(), access, what: what.into() }
+    }
+
+    #[test]
+    fn agent_counts_add_up_across_saves_and_old_hours_are_pruned() {
+        use crate::agents::Access;
+        let mut store = temp();
+        let first: HashMap<_, _> = [((10, seen("pairloom", Access::Program, "git")), 3), ((10, seen("pairloom", Access::Started, "Pairloom")), 1)].into();
+        let second: HashMap<_, _> = [((10, seen("pairloom", Access::Program, "git")), 4), ((12, seen("codewren", Access::Program, "rg")), 2)].into();
+        store.add_agent_counts(&first).unwrap();
+        store.add_agent_counts(&second).unwrap();
+        let all = store.agent_counts_in(0, i64::MAX).unwrap();
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0], (10, seen("pairloom", Access::Program, "git"), 7));
+        assert_eq!(store.agent_counts_in(11, 13).unwrap(), vec![(12, seen("codewren", Access::Program, "rg"), 2)]);
+        store.prune(11 * 3600).unwrap();
+        assert_eq!(store.agent_counts_in(0, i64::MAX).unwrap().len(), 1);
+        store.erase_traffic().unwrap();
+        assert!(store.agent_counts_in(0, i64::MAX).unwrap().is_empty());
+    }
+
+    #[test]
+    fn each_run_keeps_one_span_that_grows() {
+        let store = temp();
+        store.beat(1_000, 1_005).unwrap();
+        store.beat(1_000, 1_900).unwrap();
+        store.beat(5_000, 5_005).unwrap();
+        assert_eq!(store.spans().unwrap(), vec![(1_000, 1_900), (5_000, 5_005)]);
+        store.prune(2_000).unwrap();
+        assert_eq!(store.spans().unwrap(), vec![(5_000, 5_005)]);
+        store.erase_traffic().unwrap();
+        assert!(store.spans().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_database_from_before_agents_gains_the_column_and_keeps_its_apps() {
+        let path = std::env::temp_dir().join(format!("trmbl-test-{}.db", rand::random::<u64>()));
+        let key = fresh_key();
+        drop(Store::open_at(&path, &key).unwrap());
+        let db = Connection::open(&path).unwrap();
+        db.pragma_update(None, "key", format!("x'{key}'")).unwrap();
+        db.execute_batch("ALTER TABLE apps DROP COLUMN agent; INSERT INTO apps (id, name, class, path, signer) VALUES ('/opt/tools/pairloom', 'pairloom', 'tool', '/opt/tools/pairloom', 'unsigned');").unwrap();
+        drop(db);
+        let store = Store::open_at(&path, &key).unwrap();
+        let mut app = store.apps().unwrap().remove("/opt/tools/pairloom").unwrap();
+        assert_eq!(app.agent, None);
+        app.agent = Some("pairloom".into());
+        store.save_app(&app).unwrap();
+        app.agent = None;
+        store.save_app(&app).unwrap();
+        assert_eq!(store.apps().unwrap()["/opt/tools/pairloom"].agent.as_deref(), Some("pairloom"));
+    }
+
+    #[test]
+    fn connections_are_summed_per_app_and_hour_without_local_ones() {
+        let mut store = temp();
+        let bucket = |hour: i64, host: &str, lan: bool| Bucket {
+            hour,
+            app: "pairloom".into(),
+            process: "pairloom".into(),
+            company: "Northmodel".into(),
+            host: host.into(),
+            likely: String::new(),
+            address: "203.0.113.9".into(),
+            port: 443,
+            udp: false,
+            kind: crate::kinds::Kind::Web,
+            basis: crate::kinds::Basis::Name,
+            wire: crate::kinds::Wire::Tls,
+            lan,
+        };
+        let amount = |connections: i64| Amount { sent: 1, received: 1, connections };
+        let traffic: HashMap<Bucket, Amount> = [(bucket(10, "a.northmodel.example", false), amount(3)), (bucket(10, "b.northmodel.example", false), amount(4)), (bucket(10, "printer.local", true), amount(50)), (bucket(11, "a.northmodel.example", false), amount(1))].into();
+        store.add_traffic(&traffic, &HashMap::new(), &[]).unwrap();
+        assert_eq!(store.connections_by_hour(0, i64::MAX).unwrap(), vec![(10, "pairloom".to_string(), 7), (11, "pairloom".to_string(), 1)]);
+        assert_eq!(store.connections_by_hour(11, 12).unwrap(), vec![(11, "pairloom".to_string(), 1)]);
     }
 
     #[test]
