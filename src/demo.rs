@@ -156,6 +156,15 @@ pub fn agents() -> Vec<crate::agents::Agent> {
     .expect("demo agents")
 }
 
+pub fn installers() -> Vec<crate::installs::Tool> {
+    serde_json::from_str(
+        r#"[{"id":"packhouse","name":"Packhouse","names":["packhouse"],"verbs":["install","add"],"registries":["registry.packhouse.example"]},
+            {"id":"wheelyard","name":"Wheelyard","names":["wheelyard"],"verbs":["install"],"registries":["pkgs.wheelyard.example"]},
+            {"id":"kegworks","name":"Kegworks","names":["kegworks"],"verbs":["install"],"registries":["bottles.kegworks.example"]}]"#,
+    )
+    .expect("demo installers")
+}
+
 pub fn service(host: &str) -> Option<(&'static str, Kind)> {
     if !on() {
         return None;
@@ -244,6 +253,26 @@ pub fn seed(store: &mut Store, icons: &Path, at: i64) -> Result<()> {
         saw(back, agent, crate::agents::Access::Started, name, 1);
     }
     store.add_agent_counts(&seen)?;
+    let ran: [(&str, &str, i64, i64, Option<&str>, &[(&str, &str, i64, i64)]); 5] = [
+        ("packhouse", "install", 40 * 60, 48, Some("pairloom"), &[("registry.packhouse.example", "Packhouse", 212_000, 38_100_000), ("stats.leftpadder.example", "", 1_100, 300), ("hooks.chatterbox.example", "Chatterbox", 6_200, 500), ("203.0.113.77", "", 900, 2_400)]),
+        ("wheelyard", "install", 3 * 3600, 21, None, &[("pkgs.wheelyard.example", "Wheelyard", 48_000, 9_600_000)]),
+        ("kegworks", "install", 5 * 3600 + 700, 95, Some("codewren"), &[("bottles.kegworks.example", "Kegworks", 31_000, 21_400_000), ("git.forgehall.example", "Forgehall", 14_000, 3_300_000)]),
+        ("packhouse", "add", 9 * 3600 + 300, 7, Some("pairloom"), &[("registry.packhouse.example", "Packhouse", 9_000, 410_000)]),
+        ("packhouse", "install", 20 * 3600, 33, None, &[]),
+    ];
+    let mut went: HashMap<(i64, String, String), Amount> = HashMap::new();
+    let mut ended: Vec<(i64, i64)> = vec![];
+    for (n, (tool, verb, back, took, agent, sends)) in ran.iter().enumerate() {
+        let id = store.start_install(&crate::installs::Command { tool: tool.to_string(), verb: verb.to_string() }, at - back, 5000 + n as i32, *agent)?;
+        ended.push((id, at - back + took));
+        for (server, company, sent, received) in sends.iter() {
+            went.insert((id, server.to_string(), company.to_string()), Amount { sent: *sent, received: *received, connections: 1 });
+        }
+    }
+    store.add_install_sends(&went)?;
+    for (id, end) in ended {
+        store.end_installs(&[id], end)?;
+    }
     store.beat(at - 30 * 3600, at - 4 * 3600)?;
     store.beat(at - 4 * 3600 + 1500, at)?;
     let mut traffic: HashMap<Bucket, Amount> = HashMap::new();

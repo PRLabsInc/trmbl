@@ -1,0 +1,14 @@
+[
+  {"id": "npm", "name": "npm", "names": ["npm", "npm-cli"], "verbs": ["install", "i", "ci", "add", "update", "rebuild"], "registries": ["registry.npmjs.org"]},
+  {"id": "pnpm", "name": "pnpm", "names": ["pnpm"], "verbs": ["install", "i", "add", "update", "up"], "registries": ["registry.npmjs.org"]},
+  {"id": "yarn", "name": "Yarn", "names": ["yarn"], "verbs": ["install", "add", "up", "upgrade"], "registries": ["registry.yarnpkg.com", "registry.npmjs.org"]},
+  {"id": "bun", "name": "Bun", "names": ["bun"], "verbs": ["install", "i", "add", "update"], "registries": ["registry.npmjs.org"]},
+  {"id": "pip", "name": "pip", "names": ["pip"], "verbs": ["install", "download"], "registries": ["pypi.org", "files.pythonhosted.org"]},
+  {"id": "uv", "name": "uv", "names": ["uv"], "verbs": ["sync", "add", "lock"], "registries": ["pypi.org", "files.pythonhosted.org"]},
+  {"id": "poetry", "name": "Poetry", "names": ["poetry"], "verbs": ["install", "add", "update"], "registries": ["pypi.org", "files.pythonhosted.org"]},
+  {"id": "brew", "name": "Homebrew", "names": ["brew"], "verbs": ["install", "upgrade", "reinstall"], "registries": ["formulae.brew.sh", "ghcr.io", "pkg-containers.githubusercontent.com"]},
+  {"id": "cargo", "name": "Cargo", "names": ["cargo"], "verbs": ["install", "add", "fetch", "update"], "registries": ["crates.io"]},
+  {"id": "gem", "name": "RubyGems", "names": ["gem"], "verbs": ["install", "update"], "registries": ["rubygems.org"]},
+  {"id": "bundler", "name": "Bundler", "names": ["bundle", "bundler"], "verbs": ["install", "update"], "registries": ["rubygems.org"]},
+  {"id": "go", "name": "Go", "names": ["go"], "verbs": ["get", "install"], "registries": ["proxy.golang.org", "sum.golang.org"]}
+]

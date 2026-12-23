@@ -269,6 +269,24 @@ pub fn running() -> Vec<(i32, u64)> {
     pids.into_iter().filter(|p| *p > 1).filter_map(|p| about(p).filter(|i| i.pbi_uid == mine).map(|i| (p, i.pbi_start_tvsec))).collect()
 }
 
+pub fn command(pid: i32) -> Option<Vec<String>> {
+    process_args(pid)
+}
+
+pub fn ancestors(pid: i32) -> Vec<i32> {
+    let mut out = vec![];
+    let mut at = pid;
+    while out.len() < 12 {
+        let up = about(at).map(|i| i.pbi_ppid as i32).unwrap_or(0);
+        at = if up > 1 { up } else { responsible(at) };
+        if at <= 1 || at == pid || out.contains(&at) {
+            break;
+        }
+        out.push(at);
+    }
+    out
+}
+
 pub fn chain(pid: i32) -> Vec<crate::agents::Step> {
     static BUNDLES: std::sync::Mutex<Option<HashMap<PathBuf, Option<String>>>> = std::sync::Mutex::new(None);
     let mut out = vec![];
