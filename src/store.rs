@@ -1161,4 +1161,72 @@ pub mod tests {
         s.erase_everything().unwrap();
         assert!(s.traffic_since(0).unwrap().is_empty());
     }
+    #[test]
+    fn a_database_made_by_build_42_opens_and_gains_the_new_tables() {
+        let path = std::env::temp_dir().join(format!("trmbl-test-{}.db", rand::random::<u64>()));
+        let key = fresh_key();
+        let db = Connection::open(&path).unwrap();
+        db.pragma_update(None, "key", format!("x'{key}'")).unwrap();
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS apps (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, class TEXT NOT NULL, path TEXT NOT NULL, bundle_id TEXT, via TEXT, signer TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS traffic (
+                hour INTEGER NOT NULL, app TEXT NOT NULL, process TEXT NOT NULL, company TEXT NOT NULL, host TEXT NOT NULL,
+                likely TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL, udp INTEGER NOT NULL, kind TEXT NOT NULL,
+                basis TEXT NOT NULL, wire TEXT NOT NULL, lan INTEGER NOT NULL,
+                sent INTEGER NOT NULL, received INTEGER NOT NULL, connections INTEGER NOT NULL,
+                PRIMARY KEY (hour, app, process, company, host, likely, address, port, udp, kind, basis, wire, lan)) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS sends (
+                id INTEGER PRIMARY KEY, at INTEGER NOT NULL, app TEXT NOT NULL, process TEXT NOT NULL, company TEXT NOT NULL,
+                host TEXT NOT NULL, likely TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL, udp INTEGER NOT NULL,
+                kind TEXT NOT NULL, basis TEXT NOT NULL, wire TEXT NOT NULL, sent INTEGER NOT NULL, received INTEGER NOT NULL);
+             CREATE INDEX IF NOT EXISTS sends_at ON sends (at);
+             CREATE TABLE IF NOT EXISTS servers (server TEXT PRIMARY KEY, first INTEGER NOT NULL) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS okay (server TEXT PRIMARY KEY) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS pulse (
+                minute INTEGER NOT NULL, app TEXT NOT NULL, sent INTEGER NOT NULL, PRIMARY KEY (minute, app)) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS findings (
+                app TEXT NOT NULL, host TEXT NOT NULL, what TEXT NOT NULL, place TEXT NOT NULL, encrypted INTEGER NOT NULL,
+                company TEXT NOT NULL, yours INTEGER NOT NULL,
+                at INTEGER NOT NULL, times INTEGER NOT NULL,
+                PRIMARY KEY (app, host, what, place, encrypted)) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS notes (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS removals (
+                id INTEGER PRIMARY KEY, broker TEXT NOT NULL, kind TEXT NOT NULL, url TEXT NOT NULL, status TEXT NOT NULL,
+                sent_at INTEGER, follow_up_at INTEGER, updated_at INTEGER NOT NULL, UNIQUE (broker, kind, url));
+             CREATE TABLE IF NOT EXISTS removal_events (
+                id INTEGER PRIMARY KEY, removal INTEGER NOT NULL REFERENCES removals (id) ON DELETE CASCADE,
+                at INTEGER NOT NULL, note TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS breaches (
+                id INTEGER PRIMARY KEY, name TEXT NOT NULL, site TEXT NOT NULL, date TEXT NOT NULL, stealer INTEGER NOT NULL,
+                classes TEXT NOT NULL, done TEXT NOT NULL, added_at INTEGER NOT NULL);
+             CREATE TABLE IF NOT EXISTS notices (
+                key TEXT PRIMARY KEY, area TEXT NOT NULL, level TEXT NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL,
+                todo TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL, okay INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS watched (
+                kind TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, first INTEGER NOT NULL, last INTEGER NOT NULL,
+                PRIMARY KEY (kind, key)) WITHOUT ROWID;",
+        )
+        .unwrap();
+        db.execute_batch(
+            "INSERT INTO apps VALUES ('/opt/tools/pairloom', 'pairloom', 'tool', '/opt/tools/pairloom', NULL, NULL, 'unsigned');
+             INSERT INTO traffic VALUES (5, '/opt/tools/pairloom', '', 'Loomworks', 'api.loomworks.example', '', '203.0.113.9', 443, 0, 'web', 'name', 'tls', 0, 10, 20, 1);
+             INSERT INTO notes VALUES ('keep_days', '30');",
+        )
+        .unwrap();
+        drop(db);
+        let mut store = Store::open_at(&path, &key).unwrap();
+        assert_eq!(store.apps().unwrap()["/opt/tools/pairloom"].agent, None);
+        assert_eq!(store.traffic_since(0).unwrap().len(), 1);
+        assert!(store.blocked_addresses().unwrap().is_empty());
+        assert!(store.spans().unwrap().is_empty());
+        assert!(store.installs_in(0, i64::MAX).unwrap().is_empty());
+        assert!(store.agent_counts_in(0, i64::MAX).unwrap().is_empty());
+        store.remember_blocked().unwrap();
+        store.add_install_sends(&HashMap::new()).unwrap();
+        store.add_agent_counts(&HashMap::new()).unwrap();
+        drop(store);
+        let again = Store::open_at(&path, &key).unwrap();
+        assert_eq!(again.traffic_since(0).unwrap().len(), 1);
+    }
 }
