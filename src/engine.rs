@@ -411,8 +411,8 @@ impl Engine {
                 crate::notices::Area::Mac,
                 crate::risk::Level::High,
                 "Your blocks are not in place",
-                "macOS's firewall is not holding everything on your Blocked page, so some of it can still be reached.",
-                "Another firewall or VPN app can cause this. Open Blocked to see it. trmbl keeps trying to put the blocks back.",
+                "macOS's firewall is not holding everything on your Firewall page, so some of it can still be reached.",
+                "Another firewall or VPN app can cause this. Open Firewall to see it. trmbl keeps trying to put the blocks back.",
                 now(),
             ));
         }

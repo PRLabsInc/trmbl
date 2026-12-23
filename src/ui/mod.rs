@@ -65,7 +65,7 @@ impl Page {
             Page::Mac => "This Mac",
             Page::Risky => "Worth a look",
             Page::Sends => "Every send",
-            Page::Blocked => "Blocked",
+            Page::Blocked => "Firewall",
             Page::Contents => "Look inside",
             Page::Settings => "Settings",
             Page::About => "About",
@@ -152,6 +152,7 @@ struct Loaded {
     away: Option<crate::usage::Away>,
     days: Vec<(i64, i64)>,
     agent_counts: Vec<(i64, crate::agents::Seen, i64)>,
+    lists: crate::blocks::Cover,
     agent_hours: Vec<(i64, String, i64)>,
     spans: Vec<(i64, i64)>,
 }
@@ -185,6 +186,7 @@ fn load(engine: &Engine, range: Range, apps: &HashMap<String, AppInfo>, names_on
     let plan = crate::usage::plan(&store);
     let month = if plan.gb > 0 { crate::usage::month(&store, &plan, at) } else { Default::default() };
     let away = crate::usage::last_away(&store, at);
+    let lists = store.list_cover().unwrap_or_default();
     drop(store);
     #[allow(unused_mut)]
     let mut servers = risk::servers(&risk::Evidence {
@@ -194,7 +196,7 @@ fn load(engine: &Engine, range: Range, apps: &HashMap<String, AppInfo>, names_on
     if crate::demo::on() {
         crate::demo::places(&mut servers);
     }
-    Loaded { traffic, pulses, findings, sends, servers, plan, month, away, days, agent_counts, agent_hours, spans }
+    Loaded { traffic, pulses, findings, sends, servers, plan, month, away, days, agent_counts, agent_hours, spans, lists }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

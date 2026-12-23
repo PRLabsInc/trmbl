@@ -261,7 +261,7 @@ impl Store {
              CREATE INDEX IF NOT EXISTS sends_at ON sends (at);
              CREATE TABLE IF NOT EXISTS servers (server TEXT PRIMARY KEY, first INTEGER NOT NULL) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS blocked (
-                server TEXT NOT NULL, company TEXT NOT NULL, address TEXT NOT NULL, last INTEGER NOT NULL,
+                server TEXT NOT NULL, company TEXT NOT NULL, address TEXT NOT NULL, last INTEGER NOT NULL, list TEXT NOT NULL DEFAULT '',
                 PRIMARY KEY (server, address)) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS okay (server TEXT PRIMARY KEY) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS pulse (
@@ -290,6 +290,9 @@ impl Store {
         )?;
         if db.query_row("SELECT count(*) = 0 FROM pragma_table_info('apps') WHERE name = 'agent'", [], |r| r.get(0))? {
             db.execute_batch("ALTER TABLE apps ADD COLUMN agent TEXT;")?;
+        }
+        if db.query_row("SELECT count(*) = 0 FROM pragma_table_info('blocked') WHERE name = 'list'", [], |r| r.get(0))? {
+            db.execute_batch("ALTER TABLE blocked ADD COLUMN list TEXT NOT NULL DEFAULT '';")?;
         }
         if old {
             db.execute_batch(
@@ -510,32 +513,52 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    fn sent_everywhere(&self) -> Result<Vec<crate::blocks::Sent>> {
+        let mut q = self.db.prepare("SELECT host, likely, address, company, kind, max(hour) FROM traffic WHERE lan = 0 AND address != '' GROUP BY host, likely, address, company, kind")?;
+        let rows = q.query_map([], |r| {
+            let (host, likely, address): (String, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
+            let server = server_name(&host, &likely, &address).to_string();
+            Ok(crate::blocks::Sent { server, company: r.get(3)?, address, kind: r.get(4)?, last: r.get::<_, i64>(5)? * 3600 })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn list_cover(&self) -> Result<crate::blocks::Cover> {
+        Ok(crate::blocks::cover(&self.sent_everywhere()?))
+    }
+
     pub fn remember_blocked(&self) -> Result<()> {
+        use crate::blocks::Block;
         let wanted = self.note::<crate::blocks::Blocks>("blocks").unwrap_or_default().chosen();
         let covered = |server: &str, company: &str| wanted.iter().any(|b| b.covers(server, company, None));
+        let lists = wanted.iter().any(|b| matches!(b, Block::List(_)));
+        let sent = if wanted.is_empty() { vec![] } else { self.sent_everywhere()? };
+        let cover = if lists { crate::blocks::cover(&sent) } else { Default::default() };
         let tx = self.db.unchecked_transaction()?;
-        for (server, company, address) in self.blocked_rows()? {
-            if !covered(&server, &company) {
+        for (list, address) in &cover.shared {
+            tx.execute("UPDATE blocked SET list = '' WHERE address = ?1 AND list = ?2", [address, list])?;
+        }
+        for (server, company, address, list) in self.blocked_rows()? {
+            let listed = !list.is_empty() && wanted.contains(&Block::List(list));
+            if !listed && !covered(&server, &company) {
                 tx.execute("DELETE FROM blocked WHERE server = ?1 AND address = ?2", [server, address])?;
             }
         }
         for block in &wanted {
-            if let crate::blocks::Block::Server(name) = block {
+            if let Block::Server(name) = block {
                 if name.parse::<std::net::IpAddr>().is_ok() {
                     Self::keep_address(&tx, name, "", name, 0)?;
                 }
             }
         }
-        if !wanted.is_empty() {
-            let mut q = tx.prepare("SELECT host, likely, address, company, max(hour) FROM traffic WHERE lan = 0 AND address != '' GROUP BY host, likely, address, company")?;
-            let mut rows = q.query([])?;
-            while let Some(r) = rows.next()? {
-                let (host, likely, address, company): (String, String, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?);
-                let server = server_name(&host, &likely, &address);
-                if covered(server, &company) {
-                    Self::keep_address(&tx, server, &company, &address, r.get::<_, i64>(4)? * 3600)?;
-                }
+        for s in &sent {
+            if covered(&s.server, &s.company) {
+                Self::keep_address(&tx, &s.server, &s.company, &s.address, s.last)?;
             }
+        }
+        for (list, s) in cover.keep.iter().filter(|(l, _)| wanted.contains(&Block::List(l.clone()))) {
+            Self::keep_address(&tx, &s.server, &s.company, &s.address, s.last)?;
+            tx.execute("UPDATE blocked SET list = ?1 WHERE server = ?2 AND address = ?3", params![list, s.server, s.address])?;
         }
         tx.execute("DELETE FROM blocked WHERE last < (SELECT max(o.last) FROM blocked o WHERE o.server = blocked.server) - ?1", [30 * 86400])?;
         tx.commit()?;
@@ -550,14 +573,14 @@ impl Store {
         )
     }
 
-    fn blocked_rows(&self) -> Result<Vec<(String, String, String)>> {
-        let mut q = self.db.prepare("SELECT server, company, address FROM blocked")?;
-        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    fn blocked_rows(&self) -> Result<Vec<(String, String, String, String)>> {
+        let mut q = self.db.prepare("SELECT server, company, address, list FROM blocked")?;
+        let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn blocked_addresses(&self) -> Result<Vec<crate::blocks::Seen>> {
-        Ok(self.blocked_rows()?.into_iter().map(|(server, company, address)| crate::blocks::Seen { server, company, address }).collect())
+        Ok(self.blocked_rows()?.into_iter().map(|(server, company, address, list)| crate::blocks::Seen { server, company, address, list }).collect())
     }
 
     pub fn looked_up(&self, server: &str, addresses: &[String], at: i64) -> Result<()> {
@@ -880,6 +903,37 @@ pub mod tests {
         s.set_note("blocks", &blocks).unwrap();
         s.remember_blocked().unwrap();
         s.erase_everything().unwrap();
+        assert!(addresses(&s).is_empty());
+    }
+
+    #[test]
+    fn a_list_blocks_what_it_alone_uses_and_lets_go_when_an_address_turns_shared() {
+        use crate::blocks::{Block, Blocks};
+        let mut s = temp();
+        let tracked = |server: &str, address: &str, kind: Kind| {
+            let mut m = sent_to(server, "Pixmoth", address, 0);
+            let (mut bucket, amount) = m.drain().next().unwrap();
+            bucket.kind = kind;
+            HashMap::from([(bucket, amount)])
+        };
+        s.add_traffic(&tracked("ads.pixmoth.example", "203.0.113.20", Kind::Ads), &HashMap::new(), &[]).unwrap();
+        s.add_traffic(&tracked("count.pixmoth.example", "203.0.113.21", Kind::Analytics), &HashMap::new(), &[]).unwrap();
+        s.add_traffic(&tracked("shop.pixmoth.example", "203.0.113.22", Kind::Web), &HashMap::new(), &[]).unwrap();
+        let mut blocks = Blocks::default();
+        blocks.toggle(Block::List("trackers".into()));
+        s.set_note("blocks", &blocks).unwrap();
+        s.remember_blocked().unwrap();
+        assert_eq!(addresses(&s), ["203.0.113.20", "203.0.113.21"]);
+        assert!(s.blocked_addresses().unwrap().iter().all(|x| x.list == "trackers"));
+        s.prune(31 * 86_400).unwrap();
+        assert_eq!(addresses(&s).len(), 2);
+        s.add_traffic(&tracked("shop.pixmoth.example", "203.0.113.21", Kind::Web), &HashMap::new(), &[]).unwrap();
+        s.add_traffic(&tracked("count.pixmoth.example", "203.0.113.21", Kind::Analytics), &HashMap::new(), &[]).unwrap();
+        s.remember_blocked().unwrap();
+        assert_eq!(addresses(&s), ["203.0.113.20"]);
+        assert_eq!(s.list_cover().unwrap().left_alone("trackers"), 1);
+        s.set_note("blocks", &Blocks::default()).unwrap();
+        s.remember_blocked().unwrap();
         assert!(addresses(&s).is_empty());
     }
 

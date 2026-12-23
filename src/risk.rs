@@ -104,6 +104,10 @@ fn listed(host: &str, list: &str) -> bool {
     lists()[list].iter().any(|d| host == d || host.strip_suffix(d.as_str()).is_some_and(|h| h.ends_with('.')))
 }
 
+pub fn drop_site(host: &str) -> bool {
+    listed(host, "drop")
+}
+
 pub fn plain_port(port: u16) -> Option<&'static str> {
     Some(match port {
         80 | 8080 | 8000 | 8008 | 8888 => "plain web traffic",

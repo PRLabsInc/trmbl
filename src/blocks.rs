@@ -15,6 +15,7 @@ pub enum Block {
     Server(String),
     Company(String),
     Country(String),
+    List(String),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,18 +30,92 @@ pub struct Seen {
     pub server: String,
     pub company: String,
     pub address: String,
+    pub list: String,
+}
+
+pub const LISTS: [&str; 2] = ["trackers", "drop"];
+
+pub fn list_name(list: &str) -> &'static str {
+    match list {
+        "trackers" => "Trackers and ads",
+        "drop" => "Drop-off sites",
+        _ => "List",
+    }
+}
+
+pub fn list_about(list: &str) -> &'static str {
+    match list {
+        "trackers" => "Servers trmbl recognizes as usage tracking or ad tracking.",
+        "drop" => "Services for dropping data or files that anyone can set up, with no company account behind them.",
+        _ => "",
+    }
+}
+
+pub fn on_list(list: &str, server: &str, kind: &str) -> bool {
+    match list {
+        "trackers" => kind == crate::kinds::Kind::Ads.id() || kind == crate::kinds::Kind::Analytics.id(),
+        "drop" => lookups(server).iter().any(|h| crate::risk::drop_site(h)),
+        _ => false,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sent {
+    pub server: String,
+    pub company: String,
+    pub address: String,
+    pub kind: String,
+    pub last: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Cover {
+    pub keep: Vec<(String, Sent)>,
+    pub shared: BTreeSet<(String, String)>,
+}
+
+impl Cover {
+    pub fn servers(&self, list: &str) -> usize {
+        self.keep.iter().filter(|(l, _)| l == list).map(|(_, s)| s.server.as_str()).collect::<BTreeSet<_>>().len()
+    }
+
+    pub fn addresses(&self, list: &str) -> usize {
+        self.keep.iter().filter(|(l, _)| l == list).map(|(_, s)| s.address.as_str()).collect::<BTreeSet<_>>().len()
+    }
+
+    pub fn left_alone(&self, list: &str) -> usize {
+        self.shared.iter().filter(|(l, _)| l == list).count()
+    }
+}
+
+pub fn cover(rows: &[Sent]) -> Cover {
+    let mut out = Cover::default();
+    for list in LISTS {
+        let mixed: BTreeSet<&str> = rows.iter().filter(|r| !on_list(list, &r.server, &r.kind)).map(|r| r.address.as_str()).collect();
+        for r in rows.iter().filter(|r| on_list(list, &r.server, &r.kind)) {
+            match mixed.contains(r.address.as_str()) {
+                true => out.shared.insert((list.to_string(), r.address.clone())),
+                false => {
+                    out.keep.push((list.to_string(), r.clone()));
+                    true
+                }
+            };
+        }
+    }
+    out
 }
 
 impl Block {
     pub fn name(&self) -> &str {
         match self {
-            Block::Server(n) | Block::Company(n) | Block::Country(n) => n,
+            Block::Server(n) | Block::Company(n) | Block::Country(n) | Block::List(n) => n,
         }
     }
 
     pub fn label(&self) -> String {
         match self {
             Block::Country(c) => format!("{} {c}", crate::owners::flag(c)),
+            Block::List(l) => list_name(l).to_string(),
             other => other.name().to_string(),
         }
     }
@@ -50,6 +125,7 @@ impl Block {
             Block::Server(_) => "Server",
             Block::Company(_) => "Company",
             Block::Country(_) => "Country",
+            Block::List(_) => "List",
         }
     }
 
@@ -58,6 +134,7 @@ impl Block {
             Block::Server(n) => n == server,
             Block::Company(c) => !c.is_empty() && c == company,
             Block::Country(c) => country == Some(c.as_str()),
+            Block::List(_) => false,
         }
     }
 }
@@ -101,7 +178,8 @@ pub fn nets(on: &BTreeSet<Block>, seen: &[Seen]) -> Vec<IpNet> {
             continue;
         }
         let country = country_of(ip);
-        if on.iter().any(|b| !matches!(b, Block::Country(_)) && b.covers(&s.server, &s.company, country)) {
+        let listed = !s.list.is_empty() && on.contains(&Block::List(s.list.clone()));
+        if listed || on.iter().any(|b| !matches!(b, Block::Country(_)) && b.covers(&s.server, &s.company, country)) {
             hosts.push(IpNet::from(ip));
         }
     }
@@ -266,7 +344,7 @@ mod tests {
     use super::*;
 
     fn seen(server: &str, company: &str, address: &str) -> Seen {
-        Seen { server: server.into(), company: company.into(), address: address.into() }
+        Seen { server: server.into(), company: company.into(), address: address.into(), list: String::new() }
     }
 
     #[test]
@@ -348,5 +426,36 @@ mod tests {
         assert!(b.profile.is_none() && b.profiles.len() == 1);
         let json = serde_json::to_string(&b).unwrap();
         assert_eq!(serde_json::from_str::<Blocks>(&json).unwrap(), b);
+    }
+
+    fn sent(server: &str, address: &str, kind: &str) -> Sent {
+        Sent { server: server.into(), company: String::new(), address: address.into(), kind: kind.into(), last: 0 }
+    }
+
+    #[test]
+    fn a_list_leaves_alone_any_address_something_else_also_uses() {
+        let rows = [
+            sent("ads.pixmoth.example", "203.0.113.20", "ads"),
+            sent("ads.pixmoth.example", "203.0.113.21", "ads"),
+            sent("shop.pixmoth.example", "203.0.113.21", "web"),
+            sent("count.pixmoth.example", "203.0.113.22", "analytics"),
+            sent("files.webhook.site", "203.0.113.30", "web"),
+            sent("mail.example", "203.0.113.40", "mail"),
+        ];
+        let c = cover(&rows);
+        assert_eq!((c.servers("trackers"), c.addresses("trackers"), c.left_alone("trackers")), (2, 2, 1));
+        assert_eq!((c.servers("drop"), c.addresses("drop"), c.left_alone("drop")), (1, 1, 0));
+        assert!(c.shared.contains(&("trackers".into(), "203.0.113.21".into())));
+        assert!(c.keep.iter().all(|(_, s)| s.address != "203.0.113.21" && s.address != "203.0.113.40"));
+    }
+
+    #[test]
+    fn a_list_blocks_its_addresses_only_while_it_is_on_and_is_never_looked_up() {
+        let listed = Seen { server: "ads.pixmoth.example".into(), company: "Pixmoth".into(), address: "203.0.113.20".into(), list: "trackers".into() };
+        let on = BTreeSet::from([Block::List("trackers".into())]);
+        assert_eq!(text(&nets(&on, &[listed.clone()])), "203.0.113.20");
+        assert!(nets(&BTreeSet::from([Block::List("drop".into())]), &[listed.clone()]).is_empty());
+        assert!(names_to_look_up(&on, &[listed]).is_empty());
+        assert!(LISTS.iter().all(|l| list_name(l) != "List" && !list_about(l).is_empty()));
     }
 }
