@@ -352,10 +352,10 @@ fn bundle_info(app: &Path) -> (String, Option<String>) {
     }
     let name = unsafe { CStr::from_ptr(name.as_ptr()) }.to_string_lossy().to_string();
     let id = unsafe { CStr::from_ptr(id.as_ptr()) }.to_string_lossy().to_string();
-    let name = match id.as_str() {
-        "com.anthropic.claude-code" => "Claude Code".to_string(),
-        _ if name.is_empty() => fallback,
-        _ => name,
+    let name = match crate::agents::catalog().iter().find(|a| a.bundles.contains(&id)) {
+        Some(agent) => agent.name.clone(),
+        None if name.is_empty() => fallback,
+        None => name,
     };
     (name, (!id.is_empty()).then_some(id))
 }
