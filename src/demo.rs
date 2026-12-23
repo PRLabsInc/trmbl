@@ -59,7 +59,7 @@ const fn tool(id: &'static str, name: &'static str, path: &'static str, agent: &
     Maker { id, name, path, signer: "Example Tools", class: AppClass::Tool, icon: &[], agent, via }
 }
 
-static APPS: [Maker; 12] = [
+static APPS: [Maker; 13] = [
     app("example.marlnote", "Marlnote", "/Applications/Marlnote.app", "Marlnote Works", include_bytes!("../assets/demo/marlnote.png")),
     app("example.fernbrowse", "Fernbrowse", "/Applications/Fernbrowse.app", "Fernbrowse Project", include_bytes!("../assets/demo/fernbrowse.png")),
     Maker { agent: "codewren", ..app("example.codewren", "Codewren", "/Applications/Codewren.app", "Codewren Labs", include_bytes!("../assets/demo/codewren.png")) },
@@ -81,6 +81,7 @@ static APPS: [Maker; 12] = [
     tool("/usr/bin/curl@pairloom", "curl", "/usr/bin/curl", "pairloom", "Pairloom"),
     tool("/usr/bin/git@pairloom", "git", "/usr/bin/git", "pairloom", "Pairloom"),
     tool("/opt/tinkerbyte/bin/tinkerbyte", "tinkerbyte", "/opt/tinkerbyte/bin/tinkerbyte", "tinkerbyte", ""),
+    tool("/opt/glidepath/bin/glidepath", "glidepath", "/opt/glidepath/bin/glidepath", "glidepath", ""),
 ];
 
 struct Line {
@@ -104,7 +105,7 @@ const fn line(app: usize, process: &'static str, company: &'static str, host: &'
     Line { app, process, company, host, address, port: 443, udp: false, kind, basis: Basis::Name, wire, hourly, back, every }
 }
 
-static LINES: [Line; 20] = [
+static LINES: [Line; 21] = [
     line(0, "Marlnote", "Marlnote", "sync.marlnote.example", "203.0.113.20", Kind::Sync, Wire::Tls, 4_200_000, 0.4, 7),
     line(0, "Marlnote Helper", "Clicktapir", "events.clicktapir.example", "198.51.100.41", Kind::Analytics, Wire::Tls, 310_000, 0.1, 60),
     line(1, "Fernbrowse", "Stackpelican", "files.stackpelican.example", "203.0.113.60", Kind::Browser, Wire::Tls, 2_600_000, 8.0, 5),
@@ -123,6 +124,7 @@ static LINES: [Line; 20] = [
     line(8, "pairloom", "Northmodel", "api.northmodel.example", "203.0.113.210", Kind::Ai, Wire::Tls, 9_800_000, 0.6, 4),
     line(9, "curl", "dropmitten.example", "paste.dropmitten.example", "198.51.100.223", Kind::Web, Wire::Tls, 48_000, 0.02, 600),
     line(10, "git", "Forgehall", "git.forgehall.example", "203.0.113.220", Kind::Sync, Wire::Tls, 310_000, 2.0, 300),
+    line(12, "glidepath", "Northmodel", "screen.northmodel.example", "203.0.113.211", Kind::Ai, Wire::Tls, 5_200_000, 0.3, 6),
     line(11, "tinkerbyte", "Tinkerbyte", "models.tinkerbyte.example", "203.0.113.230", Kind::Updates, Wire::Tls, 512_000, 30.0, 900),
     Line { port: 9443, basis: Basis::Address, ..line(6, "Skydoodle Helper", "192.0.2.77", "", "192.0.2.77", Kind::Encrypted, Wire::Other, 41_000, 0.2, 45) },
 ];
@@ -148,7 +150,8 @@ pub fn agents() -> Vec<crate::agents::Agent> {
     serde_json::from_str(
         r#"[{"id":"pairloom","name":"Pairloom","company":"Northmodel","works":"code","names":["pairloom"]},
             {"id":"codewren","name":"Codewren","company":"Codewren","works":"code","bundles":["example.codewren"]},
-            {"id":"tinkerbyte","name":"Tinkerbyte","company":"Tinkerbyte","works":"local","names":["tinkerbyte"]}]"#,
+            {"id":"tinkerbyte","name":"Tinkerbyte","company":"Tinkerbyte","works":"local","names":["tinkerbyte"]},
+            {"id":"glidepath","name":"Glidepath","company":"Northmodel","works":"chat","names":["glidepath"],"operates":true}]"#,
     )
     .expect("demo agents")
 }
@@ -237,7 +240,7 @@ pub fn seed(store: &mut Store, icons: &Path, at: i64) -> Result<()> {
             saw(back, "codewren", crate::agents::Access::Program, what, times);
         }
     }
-    for (agent, name, back) in [("pairloom", "Pairloom", 1), ("pairloom", "Pairloom", 9), ("codewren", "Codewren", 5), ("tinkerbyte", "Tinkerbyte", 11)] {
+    for (agent, name, back) in [("pairloom", "Pairloom", 1), ("pairloom", "Pairloom", 9), ("codewren", "Codewren", 5), ("tinkerbyte", "Tinkerbyte", 11), ("glidepath", "Glidepath", 2), ("glidepath", "Glidepath", 7)] {
         saw(back, agent, crate::agents::Access::Started, name, 1);
     }
     store.add_agent_counts(&seen)?;

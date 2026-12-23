@@ -145,6 +145,7 @@ impl Engine {
         if demo {
             crate::demo::stream(engine.signals.clone());
             crate::demo::watch(engine.clone());
+            engine.change(|l| l.live.agents = vec!["glidepath".into(), "pairloom".into()]);
         }
         if !demo {
             capture::nstat::start(engine.signals.clone()).map_err(anyhow::Error::msg)?;
@@ -164,13 +165,24 @@ impl Engine {
         std::thread::Builder::new().name("agents".into()).spawn(move || {
             let started = now();
             let mut watch = crate::agents::Watch::default();
+            let mut active = crate::agents::Active::default();
+            let mut shown: Vec<String> = vec![];
             let mut pending: std::collections::HashMap<(i64, crate::agents::Seen), i64> = Default::default();
             let mut ticks = 0u64;
             while let Some(engine) = counter.upgrade().filter(|_| !demo) {
-                for pid in watch.fresh(&crate::apps::running()) {
-                    if let Some(seen) = crate::agents::judge(crate::agents::catalog(), &crate::apps::chain(pid)) {
+                let running = crate::apps::running();
+                let look = watch.look(&running);
+                for pid in look.new {
+                    let seen = crate::agents::judge(crate::agents::catalog(), &crate::apps::chain(pid));
+                    active.note(pid, seen.as_ref());
+                    if let Some(seen) = seen.filter(|_| !look.first) {
                         *pending.entry((now() / 3600, seen)).or_default() += 1;
                     }
+                }
+                let here = active.now(&running);
+                if here != shown {
+                    shown = here.clone();
+                    engine.change(|l| l.live.agents = here);
                 }
                 if ticks.is_multiple_of(5) {
                     if let Ok(mut store) = engine.store.lock() {

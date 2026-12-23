@@ -198,6 +198,7 @@ pub struct Live {
     pub own_internet_sent: u64,
     pub passed_on: u64,
     pub apps: HashMap<String, AppInfo>,
+    pub agents: Vec<String>,
     pub changed: u64,
     pub ports: Vec<Port>,
     pub doors: Vec<(Door, DoorSum)>,
@@ -222,6 +223,7 @@ impl Default for Live {
         Self {
             history: VecDeque::new(),
             by_app: HashMap::new(),
+            agents: vec![],
             going: vec![],
             connections: 0,
             names: Names::Off,
