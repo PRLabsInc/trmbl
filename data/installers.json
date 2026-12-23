@@ -10,5 +10,14 @@
   {"id": "cargo", "name": "Cargo", "names": ["cargo"], "verbs": ["install", "add", "fetch", "update"], "registries": ["crates.io"]},
   {"id": "gem", "name": "RubyGems", "names": ["gem"], "verbs": ["install", "update"], "registries": ["rubygems.org"]},
   {"id": "bundler", "name": "Bundler", "names": ["bundle", "bundler"], "verbs": ["install", "update"], "registries": ["rubygems.org"]},
+  {"id": "deno", "name": "Deno", "names": ["deno"], "verbs": ["install", "add", "cache"], "registries": ["jsr.io", "deno.land", "registry.npmjs.org"]},
+  {"id": "pipx", "name": "pipx", "names": ["pipx"], "verbs": ["install", "upgrade", "inject"], "registries": ["pypi.org", "files.pythonhosted.org"]},
+  {"id": "pdm", "name": "PDM", "names": ["pdm"], "verbs": ["install", "add", "update", "sync"], "registries": ["pypi.org", "files.pythonhosted.org"]},
+  {"id": "conda", "name": "Conda", "names": ["conda", "mamba", "micromamba"], "verbs": ["install", "update", "create"], "registries": ["repo.anaconda.com", "conda.anaconda.org"]},
+  {"id": "macports", "name": "MacPorts", "names": ["port"], "verbs": ["install", "upgrade"], "registries": ["packages.macports.org", "distfiles.macports.org"]},
+  {"id": "cocoapods", "name": "CocoaPods", "names": ["pod"], "verbs": ["install", "update"], "registries": ["cdn.cocoapods.org", "trunk.cocoapods.org"]},
+  {"id": "composer", "name": "Composer", "names": ["composer"], "verbs": ["install", "require", "update"], "registries": ["repo.packagist.org", "packagist.org"]},
+  {"id": "nuget", "name": "NuGet", "names": ["dotnet"], "verbs": ["restore", "add"], "registries": ["api.nuget.org"]},
+  {"id": "maven", "name": "Maven", "names": ["mvn"], "mains": ["org.codehaus.plexus.classworlds.launcher.Launcher"], "verbs": ["install", "package", "compile", "test", "verify", "deploy", "dependency:resolve", "dependency:go-offline"], "registries": ["repo.maven.apache.org", "repo1.maven.org"]},
   {"id": "go", "name": "Go", "names": ["go"], "verbs": ["get", "install"], "registries": ["proxy.golang.org", "sum.golang.org"]}
 ]

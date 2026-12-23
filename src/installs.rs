@@ -9,6 +9,8 @@ pub struct Tool {
     pub names: Vec<String>,
     pub verbs: Vec<String>,
     pub registries: Vec<String>,
+    #[serde(default)]
+    pub mains: Vec<String>,
 }
 
 pub fn catalog() -> &'static [Tool] {
@@ -32,11 +34,11 @@ pub struct Command {
     pub verb: String,
 }
 
-const CARRIERS: [&str; 9] = ["node", "python", "Python", "ruby", "bash", "sh", "zsh", "env", "perl"];
+const CARRIERS: [&str; 11] = ["node", "python", "Python", "ruby", "bash", "sh", "zsh", "env", "perl", "php", "tclsh"];
 
 fn base(arg: &str) -> String {
     let file = arg.rsplit('/').next().unwrap_or(arg);
-    let stem = ["js", "cjs", "mjs", "py", "rb", "sh"].iter().find_map(|e| file.strip_suffix(e).and_then(|f| f.strip_suffix('.'))).unwrap_or(file);
+    let stem = ["js", "cjs", "mjs", "py", "rb", "sh", "phar"].iter().find_map(|e| file.strip_suffix(e).and_then(|f| f.strip_suffix('.'))).unwrap_or(file);
     let cut = stem.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
     if cut.is_empty() { stem.to_string() } else { cut.to_string() }
 }
@@ -49,6 +51,15 @@ pub fn read(list: &[Tool], args: &[String]) -> Read {
     let mut words = retitled.iter();
     let Some(first) = words.next() else { return Read::No };
     let mut program = base(first);
+    if program == "java" {
+        let launched = retitled.iter().enumerate().find_map(|(at, w)| list.iter().find(|t| t.mains.contains(w)).map(|t| (at, t)));
+        let Some((at, tool)) = launched else { return Read::No };
+        return match retitled[at + 1..].iter().find(|w| !w.starts_with('-') && !w.is_empty()) {
+            Some(v) if tool.verbs.contains(v) => Read::Install(Command { tool: tool.id.clone(), verb: v.clone() }),
+            Some(_) => Read::No,
+            None => Read::Unsettled,
+        };
+    }
     let mut hops = 0;
     while CARRIERS.contains(&program.as_str()) && hops < 3 {
         hops += 1;
@@ -219,6 +230,23 @@ mod tests {
         assert_eq!(cmd(&["python3.12", "-m", "wheelyard", "install", "x"]), Some(("wheelyard".into(), "install".into())));
         assert_eq!(cmd(&["packhouse", "add", "leftpadder"]), Some(("packhouse".into(), "add".into())));
         assert_eq!(cmd(&["packhouse install      "]), found);
+    }
+
+    #[test]
+    fn reads_tools_run_by_other_interpreters_and_by_java() {
+        let list: Vec<Tool> = serde_json::from_str(
+            r#"[{"id":"jarloft","name":"Jarloft","names":["jarloft"],"mains":["example.jarloft.Launcher"],"verbs":["install","package"],"registries":["repo.jarloft.example"]},
+                {"id":"tunesmith","name":"Tunesmith","names":["tunesmith"],"verbs":["require"],"registries":["repo.tunesmith.example"]}]"#,
+        )
+        .unwrap();
+        let got = |words: &[&str]| read(&list, &words.iter().map(|w| w.to_string()).collect::<Vec<_>>());
+        let jarloft = |verb: &str| Read::Install(Command { tool: "jarloft".into(), verb: verb.into() });
+        assert_eq!(got(&["/opt/jdk/bin/java", "-classpath", "/opt/jarloft/boot/launcher.jar", "-Dhome=/opt/jarloft", "example.jarloft.Launcher", "-q", "package"]), jarloft("package"));
+        assert_eq!(got(&["java", "example.jarloft.Launcher"]), Read::Unsettled);
+        assert_eq!(got(&["java", "example.jarloft.Launcher", "clean"]), Read::No);
+        assert_eq!(got(&["java", "-jar", "/opt/other/server.jar", "install"]), Read::No);
+        assert_eq!(got(&["php8.3", "/opt/bin/tunesmith.phar", "require", "x/y"]), Read::Install(Command { tool: "tunesmith".into(), verb: "require".into() }));
+        assert_eq!(got(&["/opt/libexec/tclsh8.6", "/opt/bin/tunesmith", "require"]), Read::Install(Command { tool: "tunesmith".into(), verb: "require".into() }));
     }
 
     #[test]
