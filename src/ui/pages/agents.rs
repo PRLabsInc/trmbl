@@ -85,8 +85,8 @@ impl Shell {
         };
         section("How these are counted").child(
             card(&p)
-                .child(row(0, "Connections", "Every connection macOS reported for the agent and for the programs it started, while trmbl was running. This is a full count."))
-                .child(row(1, "Programs started", "trmbl looks at what is running once a second. A program that starts and ends inside one second can be missed, so read this as at least this many."))
+                .child(row(0, "Connections", "Every connection macOS reported for the agent and for the programs trmbl tied to it. A program that connects and ends within a moment can be counted under its own name instead."))
+                .child(row(1, "Programs started", "trmbl looks at what is running once a second, so a program that starts and ends inside one second is missed. For an agent that is also an editor, this includes programs you started from it yourself."))
                 .child(row(2, "Times it started", "Each time the agent itself began running, checked once a second in the same way."))
                 .child(row(3, "Files it opened", "Not counted. macOS shows file access only to tools that have Full Disk Access, and trmbl never asks for it.")),
         )
@@ -156,7 +156,8 @@ impl Shell {
                             .gap(px(10.))
                             .child(small(format!("Connections and programs started, by hour, from {} to {}", when(start * 3600), when((start + hours as i64) * 3600 - 1)), &p))
                             .child(chart::counts(series, 180., &p))
-                            .child(div().flex().flex_wrap().gap_x(px(18.)).gap_y(px(6.)).children(legend)),
+                            .child(div().flex().flex_wrap().gap_x(px(18.)).gap_y(px(6.)).children(legend))
+                            .child(small("The scale is stretched near zero so quiet agents show.", &p)),
                     )
                     .child(card(&p).mt(px(14.)).children(rows.iter().enumerate().map(|(i, t)| {
                         let open = t.agent.clone();
@@ -219,8 +220,8 @@ impl Shell {
                     .mt(px(16.))
                     .flex_row()
                     .child(self.figure("Connections", grouped(t.connections.max(0) as u64), format!("to {}", count(t.servers.len(), "server", "servers"))))
-                    .child(self.figure("Programs started", grouped(t.programs.max(0) as u64), "at least".into()))
-                    .child(self.figure("Times it started", grouped(t.starts.max(0) as u64), "at least".into()))
+                    .child(self.figure("Programs started", grouped(t.programs.max(0) as u64), "seen once a second".into()))
+                    .child(self.figure("Times it started", grouped(t.starts.max(0) as u64), "seen once a second".into()))
                     .child(self.figure("Sent", bytes(t.sent), format!("received {}", bytes(t.received)))),
             )
             .child(
