@@ -19,14 +19,14 @@ impl Shell {
         agents::tally(self.outside(), &self.live.apps, &self.data.agent_counts, self.range.since(now()) / 3600)
     }
 
-    fn agent_window(&self) -> (i64, usize) {
+    pub(super) fn agent_window(&self) -> (i64, usize) {
         let end = now().min(self.range.until() - 1) / 3600;
         let first = self.data.agent_counts.iter().map(|c| c.0).chain(self.data.agent_hours.iter().map(|c| c.0)).min().unwrap_or(end);
         let start = (self.range.since(now()) / 3600).max(first).min(end - 23);
         (start, (end - start + 1) as usize)
     }
 
-    fn agent_name(&self, id: &str) -> String {
+    pub(super) fn agent_name(&self, id: &str) -> String {
         agents::named(id).map(|a| a.name.clone()).unwrap_or_else(|| id.to_string())
     }
 

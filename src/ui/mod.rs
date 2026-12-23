@@ -36,6 +36,7 @@ pub enum Page {
     Ports,
     Apps,
     Agents,
+    Installs,
     Companies,
     Servers,
     Network,
@@ -49,8 +50,8 @@ pub enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 14] = [
-        Page::Now, Page::Ports, Page::Apps, Page::Agents, Page::Companies, Page::Servers, Page::Network, Page::Mac, Page::Risky, Page::Sends, Page::Blocked, Page::Contents, Page::Settings, Page::About,
+    const ALL: [Page; 15] = [
+        Page::Now, Page::Ports, Page::Apps, Page::Agents, Page::Installs, Page::Companies, Page::Servers, Page::Network, Page::Mac, Page::Risky, Page::Sends, Page::Blocked, Page::Contents, Page::Settings, Page::About,
     ];
 
     fn label(self) -> &'static str {
@@ -59,6 +60,7 @@ impl Page {
             Page::Ports => "Ports",
             Page::Apps => "Apps",
             Page::Agents => "AI agents",
+            Page::Installs => "Installs",
             Page::Companies => "Companies",
             Page::Servers => "Servers",
             Page::Network => "Your network",
@@ -78,6 +80,7 @@ impl Page {
             Page::Ports => IconName::ChartPie,
             Page::Apps => IconName::GalleryVerticalEnd,
             Page::Agents => IconName::Bot,
+            Page::Installs => IconName::Inbox,
             Page::Companies => IconName::Building2,
             Page::Servers => IconName::Globe,
             Page::Network => IconName::Map,
@@ -153,6 +156,7 @@ struct Loaded {
     days: Vec<(i64, i64)>,
     agent_counts: Vec<(i64, crate::agents::Seen, i64)>,
     lists: crate::blocks::Cover,
+    installs: Vec<crate::installs::Install>,
     agent_hours: Vec<(i64, String, i64)>,
     spans: Vec<(i64, i64)>,
 }
@@ -187,6 +191,7 @@ fn load(engine: &Engine, range: Range, apps: &HashMap<String, AppInfo>, names_on
     let month = if plan.gb > 0 { crate::usage::month(&store, &plan, at) } else { Default::default() };
     let away = crate::usage::last_away(&store, at);
     let lists = store.list_cover().unwrap_or_default();
+    let installs = store.installs_in(agents_from * 3600, until).unwrap_or_default();
     drop(store);
     #[allow(unused_mut)]
     let mut servers = risk::servers(&risk::Evidence {
@@ -196,7 +201,7 @@ fn load(engine: &Engine, range: Range, apps: &HashMap<String, AppInfo>, names_on
     if crate::demo::on() {
         crate::demo::places(&mut servers);
     }
-    Loaded { traffic, pulses, findings, sends, servers, plan, month, away, days, agent_counts, agent_hours, spans, lists }
+    Loaded { traffic, pulses, findings, sends, servers, plan, month, away, days, agent_counts, agent_hours, spans, lists, installs }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -725,7 +730,7 @@ impl Shell {
             .px(px(10.))
             .pb(px(14.))
             .gap(px(2.))
-            .children([Page::Now, Page::Ports, Page::Apps, Page::Agents, Page::Companies, Page::Servers, Page::Network, Page::Mac, Page::Risky, Page::Sends, Page::Blocked, Page::Contents].map(|x| item(x, cx).into_any_element()))
+            .children([Page::Now, Page::Ports, Page::Apps, Page::Agents, Page::Installs, Page::Companies, Page::Servers, Page::Network, Page::Mac, Page::Risky, Page::Sends, Page::Blocked, Page::Contents].map(|x| item(x, cx).into_any_element()))
             .child(div().flex_1())
             .child(
                 div()
@@ -768,6 +773,7 @@ impl Shell {
                 Some(id) => self.app_page(id, cx).into_any_element(),
                 None => self.apps_page(cx).into_any_element(),
             },
+            Page::Installs => self.installs_page(cx).into_any_element(),
             Page::Agents => match self.agent.clone() {
                 Some(id) => self.agent_page(id, cx).into_any_element(),
                 None => self.agents_page(cx).into_any_element(),

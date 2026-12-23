@@ -166,18 +166,55 @@ impl Engine {
             let started = now();
             let mut watch = crate::agents::Watch::default();
             let mut active = crate::agents::Active::default();
+            let mut installs = crate::installs::Running::default();
+            let mut joined: std::collections::HashMap<i32, i64> = Default::default();
             let mut shown: Vec<String> = vec![];
             let mut pending: std::collections::HashMap<(i64, crate::agents::Seen), i64> = Default::default();
             let mut ticks = 0u64;
             while let Some(engine) = counter.upgrade().filter(|_| !demo) {
                 let running = crate::apps::running();
                 let look = watch.look(&running);
-                for pid in look.new {
-                    let seen = crate::agents::judge(crate::agents::catalog(), &crate::apps::chain(pid));
-                    active.note(pid, seen.as_ref());
+                let mut by: std::collections::HashMap<i32, String> = Default::default();
+                let mut found = vec![];
+                for pid in &look.new {
+                    let seen = crate::agents::judge(crate::agents::catalog(), &crate::apps::chain(*pid));
+                    active.note(*pid, seen.as_ref());
+                    if let Some(seen) = &seen {
+                        by.insert(*pid, seen.agent.clone());
+                    }
                     if let Some(seen) = seen.filter(|_| !look.first) {
                         *pending.entry((now() / 3600, seen)).or_default() += 1;
                     }
+                    let above = crate::apps::ancestors(*pid);
+                    if installs.member(&above).is_none() {
+                        if let Some(command) = crate::apps::command(*pid).and_then(|a| crate::installs::read(crate::installs::catalog(), &a)) {
+                            found.push((*pid, above, command));
+                        }
+                    }
+                }
+                for (pid, _, command) in crate::installs::roots(&found) {
+                    let start = running.iter().find(|(p, _)| p == pid).map(|(_, s)| *s).unwrap_or_default();
+                    let id = engine.store.lock().ok().and_then(|s| s.start_install(command, start as i64, *pid, by.get(pid).map(|a| a.as_str())).ok());
+                    if let Some(id) = id {
+                        installs.begin(*pid, start, id);
+                    }
+                }
+                for pid in &look.new {
+                    if let Some(id) = installs.member(&crate::apps::ancestors(*pid)) {
+                        installs.join(*pid, id);
+                    }
+                }
+                let done = installs.ended(&running);
+                if let Ok(store) = engine.store.lock() {
+                    let _ = store.end_installs(&done, now());
+                    if look.first {
+                        let _ = store.lose_installs(&installs.ids());
+                    }
+                }
+                if installs.members() != &joined {
+                    joined = installs.members().clone();
+                    let members = joined.clone();
+                    engine.change(|l| l.installs = members);
                 }
                 let here = active.now(&running);
                 if here != shown {
@@ -294,6 +331,9 @@ impl Engine {
         }
         for f in ledger.findings.drain(..) {
             let _ = store.add_finding(&f);
+        }
+        if store.add_install_sends(&ledger.install_sends).is_ok() {
+            ledger.install_sends.clear();
         }
         if store.add_traffic(&ledger.pending, &ledger.pulses, &ledger.sends).is_ok() {
             ledger.pending.clear();

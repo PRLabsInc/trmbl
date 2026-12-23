@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 mod agents;
+mod installs;
 #[cfg(test)]
 mod tests;
 

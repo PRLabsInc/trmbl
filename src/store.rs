@@ -216,6 +216,10 @@ impl Store {
              INSERT OR IGNORE INTO main.notes SELECT * FROM earlier.notes;
              INSERT INTO main.agent_counts SELECT * FROM earlier.agent_counts WHERE true ON CONFLICT DO UPDATE SET times = times + excluded.times;
              INSERT OR IGNORE INTO main.spans SELECT * FROM earlier.spans;
+             INSERT OR IGNORE INTO main.installs (tool, verb, started, ended, agent, pid) SELECT tool, verb, started, ended, agent, pid FROM earlier.installs;
+             INSERT OR IGNORE INTO main.install_sends
+                SELECT m.id, s.server, s.company, s.sent, s.received, s.connections FROM earlier.install_sends s
+                JOIN earlier.installs e ON e.id = s.install JOIN main.installs m ON m.started = e.started AND m.pid = e.pid;
              COMMIT;",
         );
         if done.is_err() {
@@ -248,6 +252,12 @@ impl Store {
                 hour INTEGER NOT NULL, agent TEXT NOT NULL, access TEXT NOT NULL, what TEXT NOT NULL, times INTEGER NOT NULL,
                 PRIMARY KEY (hour, agent, access, what)) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS spans (start INTEGER PRIMARY KEY, last INTEGER NOT NULL) WITHOUT ROWID;
+             CREATE TABLE IF NOT EXISTS installs (
+                id INTEGER PRIMARY KEY, tool TEXT NOT NULL, verb TEXT NOT NULL, started INTEGER NOT NULL, ended INTEGER NOT NULL,
+                agent TEXT, pid INTEGER NOT NULL, UNIQUE (started, pid));
+             CREATE TABLE IF NOT EXISTS install_sends (
+                install INTEGER NOT NULL, server TEXT NOT NULL, company TEXT NOT NULL, sent INTEGER NOT NULL, received INTEGER NOT NULL,
+                connections INTEGER NOT NULL, PRIMARY KEY (install, server, company)) WITHOUT ROWID;
              CREATE TABLE IF NOT EXISTS traffic (
                 hour INTEGER NOT NULL, app TEXT NOT NULL, process TEXT NOT NULL, company TEXT NOT NULL, host TEXT NOT NULL,
                 likely TEXT NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL, udp INTEGER NOT NULL, kind TEXT NOT NULL,
@@ -701,6 +711,58 @@ impl Store {
         Ok(())
     }
 
+    pub fn start_install(&self, command: &crate::installs::Command, started: i64, pid: i32, agent: Option<&str>) -> Result<i64> {
+        self.db.execute(
+            "INSERT INTO installs (tool, verb, started, ended, agent, pid) VALUES (?1, ?2, ?3, 0, ?4, ?5) ON CONFLICT (started, pid) DO UPDATE SET ended = 0",
+            params![command.tool, command.verb, started, agent, pid],
+        )?;
+        Ok(self.db.query_row("SELECT id FROM installs WHERE started = ?1 AND pid = ?2", params![started, pid], |r| r.get(0))?)
+    }
+
+    pub fn end_installs(&self, ids: &[i64], at: i64) -> Result<()> {
+        for id in ids {
+            self.db.execute("UPDATE installs SET ended = ?2 WHERE id = ?1 AND ended = 0", [*id, at])?;
+        }
+        Ok(())
+    }
+
+    pub fn lose_installs(&self, running: &[i64]) -> Result<()> {
+        let mut q = self.db.prepare("SELECT id FROM installs WHERE ended = 0")?;
+        let open: Vec<i64> = q.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        for id in open.into_iter().filter(|id| !running.contains(id)) {
+            self.db.execute("UPDATE installs SET ended = ?2 WHERE id = ?1", [id, crate::installs::LOST])?;
+        }
+        Ok(())
+    }
+
+    pub fn add_install_sends(&mut self, rows: &HashMap<(i64, String, String), Amount>) -> Result<()> {
+        let tx = self.db.transaction()?;
+        for ((install, server, company), a) in rows {
+            tx.execute(
+                "INSERT INTO install_sends (install, server, company, sent, received, connections) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT DO UPDATE SET sent = sent + ?4, received = received + ?5, connections = connections + ?6",
+                params![install, server, company, a.sent, a.received, a.connections],
+            )?;
+        }
+        tx.execute("DELETE FROM install_sends WHERE sent = 0 AND received = 0 AND connections = 0", [])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn installs_in(&self, since: i64, until: i64) -> Result<Vec<crate::installs::Install>> {
+        let mut q = self.db.prepare("SELECT id, tool, verb, started, ended, agent FROM installs WHERE started >= ?1 AND started < ?2 ORDER BY started DESC, id DESC")?;
+        let mut out: Vec<crate::installs::Install> = q
+            .query_map([since, until], |r| Ok(crate::installs::Install { id: r.get(0)?, tool: r.get(1)?, verb: r.get(2)?, started: r.get(3)?, ended: r.get(4)?, agent: r.get(5)?, sends: vec![] }))?
+            .collect::<rusqlite::Result<_>>()?;
+        let mut q = self.db.prepare("SELECT server, company, sent, received, connections FROM install_sends WHERE install = ?1 ORDER BY sent + received DESC, server")?;
+        for i in &mut out {
+            i.sends = q
+                .query_map([i.id], |r| Ok(crate::installs::Sent { server: r.get(0)?, company: r.get(1)?, amount: Amount { sent: r.get(2)?, received: r.get(3)?, connections: r.get(4)? } }))?
+                .collect::<rusqlite::Result<_>>()?;
+        }
+        Ok(out)
+    }
+
     pub fn spans(&self) -> Result<Vec<(i64, i64)>> {
         let mut q = self.db.prepare("SELECT start, last FROM spans ORDER BY start")?;
         let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
@@ -716,6 +778,8 @@ impl Store {
         self.db.execute("DELETE FROM findings WHERE at < ?1", [oldest])?;
         self.db.execute("DELETE FROM agent_counts WHERE hour < ?1", [oldest / 3600])?;
         self.db.execute("DELETE FROM spans WHERE last < ?1", [oldest])?;
+        self.db.execute("DELETE FROM installs WHERE started < ?1", [oldest])?;
+        self.db.execute("DELETE FROM install_sends WHERE install NOT IN (SELECT id FROM installs)", [])?;
         self.db.execute("DELETE FROM sends WHERE at < ?1", [oldest.max(jiff::Timestamp::now().as_second() - 7 * 86400)])?;
         self.db.execute("DELETE FROM sends WHERE id <= (SELECT max(id) - 400000 FROM sends)", [])?;
         Ok(())
@@ -723,7 +787,7 @@ impl Store {
 
     pub fn erase_traffic(&self) -> Result<()> {
         self.remember_blocked()?;
-        self.db.execute_batch("DELETE FROM traffic; DELETE FROM pulse; DELETE FROM findings; DELETE FROM agent_counts; DELETE FROM spans; DELETE FROM apps; DELETE FROM sends; DELETE FROM servers; DELETE FROM okay; DELETE FROM notices; DELETE FROM watched; DELETE FROM notes WHERE key IN ('startup_seen', 'remote_seen', 'online_seen'); VACUUM;")?;
+        self.db.execute_batch("DELETE FROM traffic; DELETE FROM pulse; DELETE FROM findings; DELETE FROM agent_counts; DELETE FROM spans; DELETE FROM installs; DELETE FROM install_sends; DELETE FROM apps; DELETE FROM sends; DELETE FROM servers; DELETE FROM okay; DELETE FROM notices; DELETE FROM watched; DELETE FROM notes WHERE key IN ('startup_seen', 'remote_seen', 'online_seen'); VACUUM;")?;
         Ok(())
     }
 
@@ -976,6 +1040,29 @@ pub mod tests {
         assert_eq!(store.agent_counts_in(0, i64::MAX).unwrap().len(), 1);
         store.erase_traffic().unwrap();
         assert!(store.agent_counts_in(0, i64::MAX).unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_install_keeps_where_it_connected_and_how_it_ended() {
+        let mut store = temp();
+        let c = crate::installs::Command { tool: "packhouse".into(), verb: "install".into() };
+        let first = store.start_install(&c, 1_000, 40, Some("pairloom")).unwrap();
+        assert_eq!(store.start_install(&c, 1_000, 40, Some("pairloom")).unwrap(), first);
+        let second = store.start_install(&c, 2_000, 41, None).unwrap();
+        let amount = |sent: i64| Amount { sent, received: 10, connections: 1 };
+        store.add_install_sends(&[((first, "registry.packhouse.example".to_string(), "Packhouse".to_string()), amount(5))].into()).unwrap();
+        store.add_install_sends(&[((first, "registry.packhouse.example".to_string(), "Packhouse".to_string()), amount(7)), ((first, "203.0.113.9".to_string(), String::new()), amount(1))].into()).unwrap();
+        store.add_install_sends(&[((first, "203.0.113.9".to_string(), String::new()), Amount { sent: -1, received: -10, connections: -1 }), ((first, "hooks.chatterbox.example".to_string(), String::new()), amount(1))].into()).unwrap();
+        store.end_installs(&[first], 1_048).unwrap();
+        store.lose_installs(&[]).unwrap();
+        let all = store.installs_in(0, i64::MAX).unwrap();
+        assert_eq!(all.iter().map(|i| (i.id, i.ended, i.agent.as_deref())).collect::<Vec<_>>(), [(second, crate::installs::LOST, None), (first, 1_048, Some("pairloom"))]);
+        assert_eq!(all[1].sends.iter().map(|s| (s.server.as_str(), s.amount.sent)).collect::<Vec<_>>(), [("registry.packhouse.example", 12), ("hooks.chatterbox.example", 1)]);
+        assert_eq!(store.installs_in(1_500, i64::MAX).unwrap().len(), 1);
+        store.prune(1_500).unwrap();
+        assert_eq!(store.installs_in(0, i64::MAX).unwrap().len(), 1);
+        store.erase_traffic().unwrap();
+        assert!(store.installs_in(0, i64::MAX).unwrap().is_empty());
     }
 
     #[test]

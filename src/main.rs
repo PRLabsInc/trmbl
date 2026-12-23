@@ -1,4 +1,5 @@
 mod agents;
+mod installs;
 mod apps;
 mod blocks;
 mod fixes;

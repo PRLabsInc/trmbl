@@ -280,6 +280,7 @@ struct Tracked {
     recent: u64,
     counted: HashMap<i64, Amount>,
     opened: bool,
+    installed: Option<(i64, Amount)>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -295,6 +296,10 @@ struct Placed {
     basis: Basis,
     wire: Wire,
     lan: bool,
+}
+
+fn install_key(id: i64, place: &Placed) -> (i64, String, String) {
+    (id, crate::store::server_name(&place.host, &place.likely, &place.address).to_string(), place.company.clone())
 }
 
 struct Waiting {
@@ -327,6 +332,8 @@ pub struct Ledger {
     second_by_app: HashMap<String, u64>,
     pub me: Me,
     pub pending: HashMap<Bucket, Amount>,
+    pub installs: HashMap<i32, i64>,
+    pub install_sends: HashMap<(i64, String, String), Amount>,
     pub pulses: HashMap<(i64, String), i64>,
     pub findings: Vec<Finding>,
     pub sends: Vec<Send>,
@@ -361,6 +368,8 @@ impl Ledger {
             second_by_app: HashMap::new(),
             me: Me::default(),
             pending: HashMap::new(),
+            installs: HashMap::new(),
+            install_sends: HashMap::new(),
             pulses: HashMap::new(),
             findings: vec![],
             sends: vec![],
@@ -525,6 +534,7 @@ impl Ledger {
                         recent: 0,
                         counted: HashMap::new(),
                         opened: false,
+                        installed: None,
                     },
                 );
             }
@@ -567,6 +577,15 @@ impl Ledger {
         let Some(t) = self.flows.get_mut(&key) else { return };
         *t.counted.entry(now / 3600).or_default() += amount;
         *self.pending.entry(bucket(&t.app.id, &t.place, now / 3600)).or_default() += amount;
+        if let Some(id) = self.installs.get(&t.pid).copied().filter(|_| !t.place.lan) {
+            let all = t.counted.values().fold(Amount::default(), |mut sum, a| {
+                sum += *a;
+                sum
+            });
+            let had = t.installed.filter(|(was, _)| *was == id).map(|(_, a)| a).unwrap_or_default();
+            *self.install_sends.entry(install_key(id, &t.place)).or_default() += Amount { sent: all.sent - had.sent, received: all.received - had.received, connections: all.connections - had.connections };
+            t.installed = Some((id, all));
+        }
         if t.place.lan || t.place.kind == Kind::Vpn || up == 0 {
             return;
         }
@@ -793,6 +812,10 @@ impl Ledger {
             let back = Amount { sent: -a.sent, received: -a.received, connections: -a.connections };
             *self.pending.entry(bucket(&t.app.id, &old, *hour)).or_default() += back;
             *self.pending.entry(bucket(&t.app.id, &t.place, *hour)).or_default() += *a;
+        }
+        if let Some((id, a)) = t.installed {
+            *self.install_sends.entry(install_key(id, &old)).or_default() += Amount { sent: -a.sent, received: -a.received, connections: -a.connections };
+            *self.install_sends.entry(install_key(id, &t.place)).or_default() += a;
         }
     }
 
