@@ -8,16 +8,16 @@ use gpui_component::input::Input;
 pub fn warning(b: &Block) -> String {
     match b {
         Block::Server(n) => format!(
-            "Nothing on this Mac will reach {n}. trmbl blocks every address it knows for this name and looks the name up again every 15 seconds while trmbl is open. Big sites share addresses, so this can also stop other sites that use the same ones."
+            "Nothing on this Mac will reach {n}. trmbl blocks every address it knows for this name and looks the name up again every 15 seconds while trmbl is running. Big sites share addresses, so this can also stop other sites that use the same ones."
         ),
         Block::Company(c) => format!(
-            "Nothing on this Mac will reach the servers trmbl knows from {c}. A server of theirs that this Mac has never used is blocked after its first contact, while trmbl is open. If an app needs {c} to work, that app may stop working until you unblock it."
+            "Nothing on this Mac will reach the servers trmbl knows from {c}. A server of theirs that this Mac has never used is blocked after its first contact, while trmbl is running. If an app needs {c} to work, that app may stop working until you unblock it."
         ),
         Block::Country(c) => format!(
             "Nothing on this Mac will reach networks registered in {c}. This goes by where each network is registered, so some machines there may sit elsewhere, and some sites you use may stop working."
         ),
         Block::List(l) => format!(
-            "Nothing on this Mac will reach the {} it has already sent to. One it has never used is blocked after its first contact, while trmbl is open. An address this Mac has also used for something else is left alone, so those can still get through.",
+            "Nothing on this Mac will reach the {} it has already sent to. One it has never used is blocked after its first contact, while trmbl is running. An address this Mac has also used for something else is left alone, so those can still get through.",
             crate::blocks::list_name(l).to_lowercase()
         ),
     }

@@ -283,7 +283,7 @@ impl Shell {
             n => format!("{n} apps are sending right now."),
         };
         let sub = match self.sent_by_app().into_iter().next() {
-            Some((id, a)) if all > 0 => format!("{now} The most came from {}, with {}. Counted while trmbl is open.", self.app_name(&id), bytes(a.sent)),
+            Some((id, a)) if all > 0 => format!("{now} The most came from {}, with {}. Counted while trmbl is running.", self.app_name(&id), bytes(a.sent)),
             _ => now,
         };
         let sub = if self.live.tunnel.is_none() { format!("{sub} No VPN is on.") } else { sub };
