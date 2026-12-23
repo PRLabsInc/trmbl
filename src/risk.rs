@@ -406,7 +406,7 @@ mod tests {
     }
 
     fn judge_with(traffic: Vec<(Bucket, Amount)>, findings: Vec<Finding>, signer: Signer, path: &str) -> Vec<Server> {
-        let app = AppInfo { id: "app".into(), name: "App".into(), class: AppClass::Tool, path: path.into(), bundle_id: None, via: None, signer };
+        let app = AppInfo { id: "app".into(), name: "App".into(), class: AppClass::Tool, path: path.into(), bundle_id: None, via: None, signer, agent: None };
         let apps = HashMap::from([("app".to_string(), app)]);
         let (first, okay) = (HashMap::new(), HashSet::new());
         servers(&Evidence { traffic: &traffic, sends: &[], findings: &findings, apps: &apps, first: &first, okay: &okay, names_on: true, now: 0 })

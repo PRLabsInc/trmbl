@@ -75,11 +75,26 @@ pub fn rise(value: f64, top: f64) -> f32 {
 }
 
 pub fn ceiling(top: f64) -> f64 {
+    round_up(top).max(100.0)
+}
+
+fn round_up(top: f64) -> f64 {
     let mut step = 1.0;
     while step * 10.0 < top {
         step *= 10.0;
     }
-    [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * step).find(|v| *v >= top).unwrap_or(top).max(100.0)
+    [1.0, 2.0, 5.0, 10.0].into_iter().map(|m| m * step).find(|v| *v >= top).unwrap_or(top)
+}
+
+pub fn counts(series: Vec<Series>, height: f32, p: &Palette) -> impl IntoElement {
+    let p = *p;
+    let top = round_up(series.iter().flat_map(|s| s.points.iter().copied()).fold(0.0, f64::max)).max(4.0);
+    let label = |n: f64| div().text_size(px(11.)).line_height(px(14.)).text_color(p.soft).child(super::ports::grouped(n as u64));
+    div()
+        .flex()
+        .gap(px(8.))
+        .child(div().w(px(44.)).h(px(height)).flex().flex_col().justify_between().items_end().child(label(top)).child(label(top / 4.0)).child(label(0.0)))
+        .child(canvas(|_, _, _| (), move |bounds: Bounds<Pixels>, _, window, _| paint(&series, top, None, true, bounds, &p, window)).flex_1().h(px(height)))
 }
 
 pub fn live(series: Vec<Series>, hover: Option<f32>, still: bool, at: Rc<Cell<Bounds<Pixels>>>, p: &Palette) -> impl IntoElement {

@@ -477,7 +477,7 @@ mod tests {
     #[test]
     fn a_new_signer_on_the_same_app_is_high_risk() {
         let store = crate::store::tests::temp();
-        let app = |signer: Signer| AppInfo { id: "x".into(), name: "Example".into(), class: AppClass::App, path: "/Applications/Example.app".into(), bundle_id: None, via: None, signer };
+        let app = |signer: Signer| AppInfo { id: "x".into(), name: "Example".into(), class: AppClass::App, path: "/Applications/Example.app".into(), bundle_id: None, via: None, signer, agent: None };
         assert!(judge_signers(&store, &[app(Signer::Team("AAAA".into()))], 100).is_empty());
         assert!(judge_signers(&store, &[app(Signer::Team("AAAA".into()))], 150).is_empty());
         let notes = judge_signers(&store, &[app(Signer::Team("BBBB".into()))], 200);

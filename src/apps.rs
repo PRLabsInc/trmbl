@@ -52,6 +52,7 @@ pub struct AppInfo {
     pub bundle_id: Option<String>,
     pub via: Option<String>,
     pub signer: Signer,
+    pub agent: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,6 +145,15 @@ impl Resolver {
             self.hints.insert(pid, process_args(pid).map(|a| hosts_in(&a)).unwrap_or_default());
         }
         if path.is_some() {
+            if let Some((at, agent)) = crate::agents::find(crate::agents::catalog(), &chain(pid)) {
+                if at == 0 {
+                    app.agent = Some(agent.id.clone());
+                } else if app.class == AppClass::Tool {
+                    app.agent = Some(agent.id.clone());
+                    app.id = format!("{}@{}", app.id, agent.id);
+                    app.via = Some(agent.name.clone());
+                }
+            }
             self.by_pid.insert(key, app.clone());
         }
         app
@@ -163,6 +173,7 @@ impl Resolver {
                 bundle_id: None,
                 via: None,
                 signer: Signer::NotChecked,
+                agent: None,
             };
         };
         let shared = path.components().any(|c| c.as_os_str().to_string_lossy().ends_with(".xpc"));
@@ -202,7 +213,7 @@ impl Resolver {
                 .map(|p| bundle_info(&p).0)
         };
         let class = if system { AppClass::System } else { AppClass::Tool };
-        AppInfo { id, name, class, path: path_text, bundle_id: None, via, signer: Signer::NotChecked }
+        AppInfo { id, name, class, path: path_text, bundle_id: None, via, signer: Signer::NotChecked, agent: None }
     }
 
     fn from_bundle(&self, app: &Path) -> AppInfo {
@@ -218,6 +229,7 @@ impl Resolver {
             bundle_id,
             via: None,
             signer: Signer::NotChecked,
+            agent: None,
         };
         self.write_icon(&info);
         info
@@ -240,6 +252,41 @@ fn is_web_helper(path: &Path) -> bool {
 
 fn responsible(pid: i32) -> i32 {
     unsafe { oh_responsible_pid(pid) }
+}
+
+fn about(pid: i32) -> Option<libc::proc_bsdinfo> {
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as c_int;
+    let n = unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&mut info as *mut libc::proc_bsdinfo).cast(), size) };
+    (n == size).then_some(info)
+}
+
+pub fn running() -> Vec<(i32, u64)> {
+    let mut pids = vec![0 as c_int; 8192];
+    let n = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), (pids.len() * std::mem::size_of::<c_int>()) as c_int) };
+    pids.truncate(n.max(0) as usize);
+    let mine = unsafe { libc::getuid() };
+    pids.into_iter().filter(|p| *p > 1).filter_map(|p| about(p).filter(|i| i.pbi_uid == mine).map(|i| (p, i.pbi_start_tvsec))).collect()
+}
+
+pub fn chain(pid: i32) -> Vec<crate::agents::Step> {
+    static BUNDLES: std::sync::Mutex<Option<HashMap<PathBuf, Option<String>>>> = std::sync::Mutex::new(None);
+    let mut out = vec![];
+    let mut seen = vec![];
+    let mut at = pid;
+    while at > 1 && out.len() < 12 && !seen.contains(&at) {
+        seen.push(at);
+        let Some(path) = pid_path(at) else { break };
+        let bundle = owning_app(&path).and_then(|app| {
+            let mut known = BUNDLES.lock().ok()?;
+            known.get_or_insert_with(HashMap::new).entry(app.clone()).or_insert_with(|| bundle_info(&app).1).clone()
+        });
+        let script = process_args(at).and_then(|a| a.into_iter().skip(1).take(3).find(|x| x.starts_with('/')));
+        out.push(crate::agents::Step { path: path.to_string_lossy().to_string(), bundle, script });
+        let up = about(at).map(|i| i.pbi_ppid as i32).unwrap_or(0);
+        at = if up > 1 { up } else { responsible(at) };
+    }
+    out
 }
 
 pub fn pid_path(pid: i32) -> Option<PathBuf> {

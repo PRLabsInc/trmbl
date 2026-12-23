@@ -35,6 +35,7 @@ pub enum Page {
     Now,
     Ports,
     Apps,
+    Agents,
     Companies,
     Servers,
     Network,
@@ -48,8 +49,8 @@ pub enum Page {
 }
 
 impl Page {
-    const ALL: [Page; 13] = [
-        Page::Now, Page::Ports, Page::Apps, Page::Companies, Page::Servers, Page::Network, Page::Mac, Page::Risky, Page::Sends, Page::Blocked, Page::Contents, Page::Settings, Page::About,
+    const ALL: [Page; 14] = [
+        Page::Now, Page::Ports, Page::Apps, Page::Agents, Page::Companies, Page::Servers, Page::Network, Page::Mac, Page::Risky, Page::Sends, Page::Blocked, Page::Contents, Page::Settings, Page::About,
     ];
 
     fn label(self) -> &'static str {
@@ -57,6 +58,7 @@ impl Page {
             Page::Now => "Right now",
             Page::Ports => "Ports",
             Page::Apps => "Apps",
+            Page::Agents => "AI agents",
             Page::Companies => "Companies",
             Page::Servers => "Servers",
             Page::Network => "Your network",
@@ -75,6 +77,7 @@ impl Page {
             Page::Now => IconName::LayoutDashboard,
             Page::Ports => IconName::ChartPie,
             Page::Apps => IconName::GalleryVerticalEnd,
+            Page::Agents => IconName::Bot,
             Page::Companies => IconName::Building2,
             Page::Servers => IconName::Globe,
             Page::Network => IconName::Map,
@@ -148,6 +151,9 @@ struct Loaded {
     month: crate::usage::Month,
     away: Option<crate::usage::Away>,
     days: Vec<(i64, i64)>,
+    agent_counts: Vec<(i64, crate::agents::Seen, i64)>,
+    agent_hours: Vec<(i64, String, i64)>,
+    spans: Vec<(i64, i64)>,
 }
 
 fn load(engine: &Engine, range: Range, apps: &HashMap<String, AppInfo>, names_on: bool) -> Loaded {
@@ -169,6 +175,11 @@ fn load(engine: &Engine, range: Range, apps: &HashMap<String, AppInfo>, names_on
             _ => days.push((day, sent)),
         }
     }
+    let agents_from = (since / 3600).min(at / 3600 - 23);
+    let agents_until = if until == i64::MAX { until } else { until / 3600 };
+    let agent_counts = store.agent_counts_in(agents_from, agents_until).unwrap_or_default();
+    let agent_hours = store.connections_by_hour(agents_from, agents_until).unwrap_or_default();
+    let spans = store.spans().unwrap_or_default();
     let first = store.first_seen().unwrap_or_default();
     let okay = store.okayed().unwrap_or_default();
     let plan = crate::usage::plan(&store);
@@ -183,7 +194,7 @@ fn load(engine: &Engine, range: Range, apps: &HashMap<String, AppInfo>, names_on
     if crate::demo::on() {
         crate::demo::places(&mut servers);
     }
-    Loaded { traffic, pulses, findings, sends, servers, plan, month, away, days }
+    Loaded { traffic, pulses, findings, sends, servers, plan, month, away, days, agent_counts, agent_hours, spans }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,6 +268,7 @@ pub struct Shell {
     page: Page,
     range: Range,
     app: Option<String>,
+    agent: Option<String>,
     company: Option<String>,
     server: Option<String>,
     request: Option<usize>,
@@ -353,6 +365,7 @@ impl Shell {
             page: launch.page,
             range: Range::Today,
             app: launch.app.clone(),
+            agent: launch.agent.clone(),
             company: launch.company.clone(),
             server: launch.server.clone(),
             request: None,
@@ -570,6 +583,7 @@ impl Shell {
     fn go(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
         self.app = None;
+        self.agent = None;
         self.company = None;
         self.server = None;
         self.request = None;
@@ -587,6 +601,12 @@ impl Shell {
     fn open_app(&mut self, id: String, cx: &mut Context<Self>) {
         self.page = Page::Apps;
         self.app = Some(id);
+        cx.notify();
+    }
+
+    fn open_agent(&mut self, id: String, cx: &mut Context<Self>) {
+        self.page = Page::Agents;
+        self.agent = Some(id);
         cx.notify();
     }
 
@@ -703,7 +723,7 @@ impl Shell {
             .px(px(10.))
             .pb(px(14.))
             .gap(px(2.))
-            .children([Page::Now, Page::Ports, Page::Apps, Page::Companies, Page::Servers, Page::Network, Page::Mac, Page::Risky, Page::Sends, Page::Blocked, Page::Contents].map(|x| item(x, cx).into_any_element()))
+            .children([Page::Now, Page::Ports, Page::Apps, Page::Agents, Page::Companies, Page::Servers, Page::Network, Page::Mac, Page::Risky, Page::Sends, Page::Blocked, Page::Contents].map(|x| item(x, cx).into_any_element()))
             .child(div().flex_1())
             .child(
                 div()
@@ -745,6 +765,10 @@ impl Shell {
             Page::Apps => match self.app.clone() {
                 Some(id) => self.app_page(id, cx).into_any_element(),
                 None => self.apps_page(cx).into_any_element(),
+            },
+            Page::Agents => match self.agent.clone() {
+                Some(id) => self.agent_page(id, cx).into_any_element(),
+                None => self.agents_page(cx).into_any_element(),
             },
             Page::Companies => match self.company.clone() {
                 Some(name) => self.company_page(name, cx).into_any_element(),
@@ -828,6 +852,7 @@ extern "C" {
 pub struct Launch {
     page: Page,
     app: Option<String>,
+    agent: Option<String>,
     company: Option<String>,
     server: Option<String>,
     port: Option<String>,
@@ -844,6 +869,7 @@ impl Launch {
         Self {
             page: value("--page").and_then(|n| Page::from_name(&n)).unwrap_or(Page::Now),
             app: value("--app"),
+            agent: value("--agent"),
             company: value("--company"),
             server: value("--server"),
             port: value("--port"),
@@ -990,7 +1016,7 @@ mod tests {
     use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
     fn launch(page: Page) -> Launch {
-        Launch { page, app: None, company: None, server: None, port: None, setup: false, dark: Some(true), peek: false, size: (1120., 760.) }
+        Launch { page, app: None, agent: None, company: None, server: None, port: None, setup: false, dark: Some(true), peek: false, size: (1120., 760.) }
     }
 
     fn open<'a>(page: Page, cx: &'a mut TestAppContext) -> (Arc<Engine>, Entity<Shell>, &'a mut VisualTestContext) {
@@ -1171,7 +1197,7 @@ mod tests {
             ("com.anthropic.claude-code", "Claude Code", AppClass::App, "/x/claude.app", Signer::Team("Anthropic PBC".into())),
             ("/usr/bin/curl", "curl", AppClass::System, "/usr/bin/curl", Signer::Apple),
         ] {
-            let app = AppInfo { id: id.into(), name: name.into(), class, path: path.into(), bundle_id: Some(id.into()), via: None, signer };
+            let app = AppInfo { id: id.into(), name: name.into(), class, path: path.into(), bundle_id: Some(id.into()), via: None, signer, agent: None };
             store.save_app(&app).unwrap();
         }
     }
