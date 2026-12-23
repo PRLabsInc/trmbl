@@ -10,6 +10,7 @@ pub enum Works {
     Code,
     Chat,
     Local,
+    Operate,
 }
 
 impl Works {
@@ -18,6 +19,7 @@ impl Works {
             Works::Code => "Writes and runs code",
             Works::Chat => "Chat app",
             Works::Local => "Runs models on this Mac",
+            Works::Operate => "Sees the screen, clicks and types for you",
         }
     }
 }
@@ -300,6 +302,21 @@ mod tests {
     }
 
     #[test]
+    fn an_agent_started_by_another_agent_is_counted_as_itself() {
+        let list: Vec<Agent> = serde_json::from_str(
+            r#"[{"id":"handrail","name":"Handrail","company":"Northmodel","works":"operate","paths":["/Handrail.app/"],"operates":true},
+                {"id":"chatloom","name":"Chatloom","company":"Northmodel","works":"chat","paths":["/Chatloom.app/"]}]"#,
+        )
+        .unwrap();
+        let inner = step("/Applications/Chatloom.app/Contents/Resources/Handrail.app/Contents/MacOS/Handrail");
+        let outer = step("/Applications/Chatloom.app/Contents/MacOS/Chatloom");
+        assert_eq!(judge(&list, &[inner.clone(), outer.clone()]), Some(Seen { agent: "handrail".into(), access: Access::Started, what: "Handrail".into() }));
+        let helper = step("/Applications/Chatloom.app/Contents/Resources/Handrail.app/Contents/SharedSupport/HandrailHelper.app/Contents/MacOS/HandrailHelper");
+        assert_eq!(judge(&list, &[helper, inner, outer.clone()]), None);
+        assert_eq!(judge(&list, &[outer]).map(|s| s.agent), Some("chatloom".into()));
+    }
+
+    #[test]
     fn the_real_list_reads_and_every_agent_can_be_matched() {
         let all: Vec<Agent> = serde_json::from_str(include_str!("../data/agents.json")).unwrap();
         assert!(all.len() >= 10);
@@ -308,6 +325,8 @@ mod tests {
         ids.sort();
         ids.dedup();
         assert_eq!(ids.len(), all.len());
+        let order = |id: &str| all.iter().position(|a| a.id == id).unwrap();
+        assert!(order("skydive") < order("chatgpt"));
     }
 
     #[test]

@@ -2,6 +2,7 @@
   {"id": "claude-code", "name": "Claude Code", "company": "Anthropic", "works": "code", "bundles": ["com.anthropic.claude-code"], "paths": ["/claude/versions/", "/@anthropic-ai/claude-code/"], "names": ["claude"]},
   {"id": "claude", "name": "Claude", "company": "Anthropic", "works": "chat", "bundles": ["com.anthropic.claudefordesktop"], "operates": true},
   {"id": "codex", "name": "Codex", "company": "OpenAI", "works": "code", "paths": ["/@openai/codex/"], "names": ["codex"]},
+  {"id": "skydive", "name": "Skydive", "company": "OpenAI", "works": "operate", "bundles": ["com.openai.sky.dive", "com.openai.sky.dive.agent"], "paths": ["/Skydive.app/", "/Hyperdrive.app/"], "operates": true},
   {"id": "chatgpt", "name": "ChatGPT", "company": "OpenAI", "works": "chat", "bundles": ["com.openai.codex"], "paths": ["/ChatGPT.app/"], "operates": true},
   {"id": "cursor", "name": "Cursor", "company": "Anysphere", "works": "code", "paths": ["/Cursor.app/"], "names": ["cursor-agent"]},
   {"id": "windsurf", "name": "Windsurf", "company": "Windsurf", "works": "code", "paths": ["/Windsurf.app/"]},
