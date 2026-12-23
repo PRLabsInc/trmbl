@@ -1,6 +1,6 @@
 # Changelog
 
-Everything that changes in trmbl, newest first. Each entry says what you can now do, and what it cannot do yet.
+What changes in trmbl, newest first. Each entry says what you can now do, and what it cannot do yet.
 
 Versions are written as `version (build)`, the same as on the About page.
 
@@ -16,7 +16,7 @@ These changes are merged or in review, and are not in a build you can download y
 - **Installs page.** Every run of a package tool trmbl sees, who started it, and the servers the tool and the programs under it reached while it ran, split into the tool's own registry and everything else. Any server outside the registry can be blocked from the page.
 - **Firewall page, with built-in block lists.** The Blocked page is now Firewall. It has two lists you can turn on: trackers and ads, and drop-off sites. The lists are inside trmbl and nothing is downloaded.
 - **Keep counting from login.** A switch under About starts trmbl without a window when you log in.
-- **Gaps are shown.** The AI agents page names each stretch when trmbl was not running, so a quiet hour is never mistaken for a missed one.
+- **Gaps are shown.** The AI agents page names each stretch when trmbl was not running, so a quiet hour is not mistaken for a missed one.
 - **Blocks that hold.** Blocked addresses are kept in their own table, so they survive history being pruned or erased. The Firewall page says whether macOS's firewall is holding them.
 - **Blocked servers are followed.** The names of blocked servers are looked up again every 15 seconds while trmbl is running, so a block follows a server to a new address.
 

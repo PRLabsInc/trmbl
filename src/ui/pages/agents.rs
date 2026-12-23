@@ -88,7 +88,7 @@ impl Shell {
                 .child(row(0, "Connections", "Every connection macOS reported for the agent and for the programs trmbl tied to it. A program that connects and ends within a moment can be counted under its own name instead."))
                 .child(row(1, "Programs started", "trmbl looks at what is running once a second, so a program that starts and ends inside one second is missed. For an agent that is also an editor, this includes programs you started from it yourself."))
                 .child(row(2, "Times it started", "Each time the agent itself began running, checked once a second in the same way."))
-                .child(row(3, "Files it opened", "Not counted. macOS shows file access only to tools that have Full Disk Access, and trmbl never asks for it.")),
+                .child(row(3, "Not counted", "Which files it opened, and what it typed or clicked. Seeing that takes permissions trmbl never asks for.")),
         )
     }
 

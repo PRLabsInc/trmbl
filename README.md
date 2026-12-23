@@ -17,7 +17,7 @@
 
 ---
 
-trmbl is a Mac app that shows which app sent your data where, when and how much, in plain words, as it happens. It points out the sends that are worth a look and says why, and it can block any server, company or country for every app on the Mac. It counts what AI agents do on the Mac and shows where each package install connected.
+trmbl is a Mac app that shows which app sent your data where, when and how much, in plain words, as it happens. It points out the sends that are worth a look and says why, and it can block any server, company or country for every app on the Mac. It counts the connections AI agents make and the programs they start, and shows where the package installs it saw connected.
 
 What trmbl learns about your apps and your network is stored on your Mac and is not sent anywhere. The history is encrypted; [a few files beside it are not](#limits). It is free. There is no account and nothing to sign up for.
 
@@ -141,7 +141,7 @@ The owner of an address is the network that announces it, from the list in `data
 - Nothing is counted while trmbl is not running. The AI agents page shows each stretch it missed. Closing the window does not stop the count; quitting does.
 - Programs an AI agent starts are found by looking once a second, so one that starts and ends inside a second can be missed. On an agent that is also an editor, the count includes programs you started from it yourself. A program that connects and ends within a moment can be counted under its own name, not the agent's.
 - trmbl says when an agent that can operate the Mac is running. It cannot tell whether you allowed it to, or whether it is doing so right now. macOS does not show a tool without Accessibility which program a click or key press came from.
-- trmbl cannot see which files an AI agent opens or what it types and clicks. macOS shows that only to tools with Full Disk Access or Accessibility, and trmbl asks for neither.
+- trmbl cannot see which files an AI agent opens or what it types and clicks. Seeing that takes permissions trmbl never asks for.
 - An AI agent is known only if it is in `data/agents.json`. A program started by an agent and then handed to the system, so that nothing above it leads back to the agent, is not counted as the agent's.
 - Of the package tools, only npm has been run for real against trmbl. The others are matched by name and have not been tried. `uv pip install` is not recognized, a tool run with no command word is missed, and a build that fetches packages, such as `cargo build`, is not counted as an install.
 - An install is found by looking once a second, so one that starts and ends inside a second is missed. A program under it is tied to the install when it is seen running or when its connection is first seen, so one that ends before either can be missed. A tool started with an option that takes a value before its command word, such as a folder to work in, is not recognized. trmbl cannot see which packages came in, their versions, or what an install script read. Only the tools in `data/installers.json` are known.
