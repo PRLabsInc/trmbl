@@ -138,7 +138,7 @@ impl Shell {
             .flex()
             .flex_col()
             .child(div().flex().items_start().gap(px(16.)).child(div().flex_1().min_w_0().child(title(head))).child(self.ranges(cx)))
-            .child(soft("An install is a package tool bringing code onto this Mac. trmbl lists where the tool, and every program it started, connected while it ran. Connecting outside the registry is common: packages are often fetched from code hosts. It is listed so you can see where.", &p).mt(px(8.)))
+            .child(soft("An install is a package tool bringing code onto this Mac. trmbl lists where the tool, and the programs it tied to that tool, connected while it ran. Connecting outside the registry is common: packages are often fetched from code hosts. It is listed so you can see where.", &p).mt(px(8.)))
             .children(self.block_asking(cx))
             .children(self.block_problem())
             .child(if self.data.installs.is_empty() {
