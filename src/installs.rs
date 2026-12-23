@@ -41,29 +41,69 @@ fn base(arg: &str) -> String {
     if cut.is_empty() { stem.to_string() } else { cut.to_string() }
 }
 
-pub fn read(list: &[Tool], args: &[String]) -> Option<Command> {
+pub fn read(list: &[Tool], args: &[String]) -> Read {
     let retitled: Vec<String> = match args.first() {
         Some(first) if first.contains(' ') && !first.starts_with('/') => first.split_whitespace().map(str::to_string).chain(args.iter().skip(1).cloned()).collect(),
         _ => args.to_vec(),
     };
     let mut words = retitled.iter();
-    let mut program = base(words.next()?);
+    let Some(first) = words.next() else { return Read::No };
+    let mut program = base(first);
     let mut hops = 0;
     while CARRIERS.contains(&program.as_str()) && hops < 3 {
         hops += 1;
         program = loop {
-            let word = words.next()?;
+            let Some(word) = words.next() else { return Read::No };
             if word == "-m" {
-                break base(words.next()?);
+                match words.next() {
+                    Some(module) => break base(module),
+                    None => return Read::No,
+                }
             }
             if !word.starts_with('-') && !word.contains('=') {
                 break base(word);
             }
         };
     }
-    let verb = words.find(|w| !w.starts_with('-'))?;
-    let tool = list.iter().find(|t| t.names.contains(&program) && t.verbs.contains(verb))?;
-    Some(Command { tool: tool.id.clone(), verb: verb.clone() })
+    let verb = words.find(|w| !w.starts_with('-') && !w.is_empty());
+    let tool = list.iter().find(|t| t.names.contains(&program));
+    match (tool, verb) {
+        (Some(t), Some(v)) if t.verbs.contains(v) => Read::Install(Command { tool: t.id.clone(), verb: v.clone() }),
+        (Some(_), None) => Read::Unsettled,
+        _ => Read::No,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Read {
+    Install(Command),
+    Unsettled,
+    No,
+}
+
+pub const LOOKS: u8 = 5;
+
+#[derive(Default)]
+pub struct Unsettled {
+    waiting: Vec<(i32, u64, u8)>,
+}
+
+impl Unsettled {
+    pub fn add(&mut self, pid: i32, start: u64) {
+        self.waiting.push((pid, start, 0));
+    }
+
+    pub fn again(&mut self, running: &[(i32, u64)]) -> Vec<i32> {
+        self.waiting.retain_mut(|(pid, start, looks)| {
+            *looks += 1;
+            *looks <= LOOKS && running.iter().any(|(p, s)| p == pid && s == start)
+        });
+        self.waiting.iter().map(|w| w.0).collect()
+    }
+
+    pub fn settle(&mut self, pid: i32) {
+        self.waiting.retain(|w| w.0 != pid);
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,7 +204,10 @@ mod tests {
     }
 
     fn cmd(words: &[&str]) -> Option<(String, String)> {
-        read(&list(), &words.iter().map(|w| w.to_string()).collect::<Vec<_>>()).map(|c| (c.tool, c.verb))
+        match read(&list(), &words.iter().map(|w| w.to_string()).collect::<Vec<_>>()) {
+            Read::Install(c) => Some((c.tool, c.verb)),
+            _ => None,
+        }
     }
 
     #[test]
@@ -185,6 +228,26 @@ mod tests {
         assert_eq!(cmd(&["node", "server.js", "install"]), None);
         assert_eq!(cmd(&["wheelyard", "add"]), None);
         assert_eq!(cmd(&[]), None);
+    }
+
+    #[test]
+    fn a_tool_that_has_not_named_its_command_yet_is_looked_at_again() {
+        let words = |w: &[&str]| w.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(read(&list(), &words(&["packhouse", "", ""])), Read::Unsettled);
+        assert_eq!(read(&list(), &words(&["packhouse"])), Read::Unsettled);
+        assert_eq!(read(&list(), &words(&["packhouse", "run"])), Read::No);
+        let mut u = Unsettled::default();
+        u.add(10, 100);
+        u.add(11, 100);
+        assert_eq!(u.again(&[(10, 100), (11, 100)]), [10, 11]);
+        u.settle(10);
+        assert_eq!(u.again(&[(11, 100)]), [11]);
+        assert!(u.again(&[(11, 200)]).is_empty());
+        u.add(12, 100);
+        for _ in 0..LOOKS {
+            assert_eq!(u.again(&[(12, 100)]), [12]);
+        }
+        assert!(u.again(&[(12, 100)]).is_empty());
     }
 
     #[test]
