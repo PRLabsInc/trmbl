@@ -16,6 +16,10 @@ pub fn warning(b: &Block) -> String {
         Block::Country(c) => format!(
             "Nothing on this Mac will reach networks registered in {c}. This goes by where each network is registered, so some machines there may sit elsewhere, and some sites you use may stop working."
         ),
+        Block::List(l) => format!(
+            "Nothing on this Mac will reach the {} it has already sent to. One it has never used is blocked after its first contact, while trmbl is open. An address this Mac has also used for something else is left alone, so those can still get through.",
+            crate::blocks::list_name(l).to_lowercase()
+        ),
     }
 }
 
@@ -141,7 +145,7 @@ impl Shell {
                 .gap(px(10.))
                 .child(heading(format!("Block {}?", b.label())))
                 .child(soft(warning(&b), &p))
-                .when(needs, |d| d.child(small("Blocking runs through trmbl's helper. It starts working once the helper is set up or updated on the Blocked page.", &p)))
+                .when(needs, |d| d.child(small("Blocking runs through trmbl's helper. It starts working once the helper is set up or updated on the Firewall page.", &p)))
                 .child(
                     div()
                         .flex()
@@ -243,6 +247,47 @@ impl Shell {
             )
     }
 
+    fn lists_section(&self, cx: &mut Context<Self>) -> Div {
+        let p = self.p;
+        let cover = &self.data.lists;
+        let rows: Vec<Div> = crate::blocks::LISTS
+            .iter()
+            .enumerate()
+            .map(|(i, list)| {
+                let b = Block::List(list.to_string());
+                let on = self.blocks.on.contains(&b);
+                let (servers, addresses, alone) = (cover.servers(list), cover.addresses(list), cover.left_alone(list));
+                let found = match (servers, on) {
+                    (0, _) => "This Mac has not sent to one yet.".to_string(),
+                    (_, true) => format!("Blocking {} for {}.", super::parts::count(addresses, "address", "addresses"), super::parts::count(servers, "server this Mac has used", "servers this Mac has used")),
+                    (_, false) => format!("Would block {} for {}.", super::parts::count(addresses, "address", "addresses"), super::parts::count(servers, "server this Mac has used", "servers this Mac has used")),
+                };
+                let shared = (alone > 0).then(|| format!("{} left alone because this Mac also used {} for something else.", super::parts::count(alone, "address is", "addresses are"), if alone == 1 { "it" } else { "them" }));
+                div()
+                    .px(px(16.))
+                    .py(px(12.))
+                    .flex()
+                    .items_center()
+                    .gap(px(12.))
+                    .when(i > 0, |d| d.border_t_1().border_color(p.line))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(3.))
+                            .child(div().font_weight(FontWeight::MEDIUM).child(crate::blocks::list_name(list)))
+                            .child(small(crate::blocks::list_about(list), &p))
+                            .child(small(found, &p))
+                            .children(shared.map(|t| small(t, &p).text_color(p.warn))),
+                    )
+                    .child(self.block_button(&format!("list-{list}"), b, cx))
+            })
+            .collect();
+        section("Block lists inside trmbl").child(card(&p).children(rows)).child(small("These lists are inside trmbl. Nothing is downloaded. A list covers only servers this Mac has already sent to, by address.", &p).mt(px(8.)))
+    }
+
     pub fn blocked_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.p;
         let list: Vec<Block> = self.blocks.on.iter().cloned().collect();
@@ -255,7 +300,10 @@ impl Shell {
             .enumerate()
             .map(|(i, b)| {
                 let covered: Vec<&crate::risk::Server> = self.data.servers.iter().filter(|s| b.covers(&s.name, &s.company, s.country)).collect();
-                let reach = covered.len();
+                let reach = match b {
+                    Block::List(l) => self.data.lists.servers(l),
+                    _ => covered.len(),
+                };
                 let homes = origins(covered.iter().filter_map(|s| s.country), matches!(b, Block::Country(_)));
                 div()
                     .px(px(16.))
@@ -270,9 +318,11 @@ impl Shell {
                             .min_w_0()
                             .child(div().flex().flex_wrap().items_center().gap(px(8.)).child(div().font_weight(FontWeight::MEDIUM).child(b.label())).when_some(homes, |d, h| d.child(small(h, &p))))
                             .when(self.live.wall.counts.get(b) == Some(&0), |d| d.child(small("No address known yet, so this one is not blocked.", &p).text_color(p.warn)))
-                            .child(small(format!("{}. {}", b.what(), match reach {
-                                0 => "No server in this period".to_string(),
-                                n => format!("Covers {}", super::parts::count(n, "server seen in this period", "servers seen in this period")),
+                            .child(small(format!("{}. {}", b.what(), match (reach, b) {
+                                (0, Block::List(_)) => "No server like this seen yet".to_string(),
+                                (n, Block::List(_)) => format!("Covers {}", super::parts::count(n, "server this Mac has used", "servers this Mac has used")),
+                                (0, _) => "No server in this period".to_string(),
+                                (n, _) => format!("Covers {}", super::parts::count(n, "server seen in this period", "servers seen in this period")),
                             }), &p)),
                     )
                     .child(self.block_button(&format!("row-{i}"), b.clone(), cx))
@@ -282,7 +332,7 @@ impl Shell {
             .flex()
             .flex_col()
             .child(title(headline))
-            .child(soft("Pick Block on any server, company or country and it lands here. Blocked means nothing on this Mac can send to it or hear back from it. Your network, this Mac's own devices and trmbl's updates are never blocked.", &p).mt(px(8.)))
+            .child(soft("Pick Block on any server, company or country and it lands here, or turn on a list below. Blocked means nothing on this Mac can send to it or hear back from it. Your network, this Mac's own devices and trmbl's updates are never blocked.", &p).mt(px(8.)))
             .children(self.helper_card(cx).map(|c| c.mt(px(14.))))
             .children(self.standing_card())
             .children(self.detour_card())
@@ -292,6 +342,7 @@ impl Shell {
             } else {
                 card(&p).children(rows)
             }))
+            .child(self.lists_section(cx))
             .child(self.profiles_section(cx))
             .child(section("What blocking cannot do yet").child(soft("Blocking one app, or asking before an app connects, needs a part of macOS that only Apple-approved apps may use. trmbl will add it once it has that approval. Blocking by server, company and country works for every app today.", &p)))
     }
