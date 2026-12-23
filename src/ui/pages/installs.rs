@@ -59,7 +59,7 @@ impl Shell {
                             .flex_col()
                             .gap(px(2.))
                             .child(div().font_weight(FontWeight::MEDIUM).child(s.server.clone()))
-                            .child(small(format!("{}{} sent, {} received", if s.company.is_empty() { String::new() } else { format!("{} · ", s.company) }, bytes(s.amount.sent), bytes(s.amount.received)), &p)),
+                            .child(small(format!("{}{} sent, {} received", if s.company.is_empty() || s.company.parse::<std::net::IpAddr>().is_ok() { String::new() } else { format!("{} · ", s.company) }, bytes(s.amount.sent), bytes(s.amount.received)), &p)),
                     )
                     .child(self.block_button(&format!("install-{n}-{k}"), Block::Server(s.server.clone()), cx))
             })

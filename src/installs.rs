@@ -42,7 +42,11 @@ fn base(arg: &str) -> String {
 }
 
 pub fn read(list: &[Tool], args: &[String]) -> Option<Command> {
-    let mut words = args.iter();
+    let retitled: Vec<String> = match args.first() {
+        Some(first) if first.contains(' ') && !first.starts_with('/') => first.split_whitespace().map(str::to_string).chain(args.iter().skip(1).cloned()).collect(),
+        _ => args.to_vec(),
+    };
+    let mut words = retitled.iter();
     let mut program = base(words.next()?);
     let mut hops = 0;
     while CARRIERS.contains(&program.as_str()) && hops < 3 {
@@ -171,6 +175,7 @@ mod tests {
         assert_eq!(cmd(&["env", "KEY=1", "node", "/opt/lib/packhouse-cli.js", "--quiet", "install"]), found);
         assert_eq!(cmd(&["python3.12", "-m", "wheelyard", "install", "x"]), Some(("wheelyard".into(), "install".into())));
         assert_eq!(cmd(&["packhouse", "add", "leftpadder"]), Some(("packhouse".into(), "add".into())));
+        assert_eq!(cmd(&["packhouse install      "]), found);
     }
 
     #[test]
