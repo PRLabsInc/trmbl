@@ -147,7 +147,7 @@ impl Shell {
                 .flex()
                 .flex_col()
                 .gap(px(10.))
-                .child(heading(format!("Block {}?", b.label())))
+                .child(heading(if matches!(b, Block::List(_)) { format!("Turn on {}?", b.label()) } else { format!("Block {}?", b.label()) }))
                 .child(soft(warning(&b), &p))
                 .when(needs, |d| d.child(small("Blocking runs through trmbl's helper. It starts working once the helper is set up or updated on the Firewall page.", &p)))
                 .child(
@@ -158,7 +158,7 @@ impl Shell {
                             s.block_ask = None;
                             cx.notify();
                         })))
-                        .child(primary("block-yes", "Block", &p).bg(p.bad).text_color(p.back).on_click(cx.listener(move |s, _, _, cx| {
+                        .child(primary("block-yes", if matches!(go, Block::List(_)) { "Turn on" } else { "Block" }, &p).bg(p.bad).text_color(p.back).on_click(cx.listener(move |s, _, _, cx| {
                             let b = go.clone();
                             s.change_blocks(|all| {
                                 all.toggle(b);

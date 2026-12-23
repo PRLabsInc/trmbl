@@ -333,6 +333,7 @@ pub struct Ledger {
     pub me: Me,
     pub pending: HashMap<Bucket, Amount>,
     pub installs: HashMap<i32, i64>,
+    joined: HashMap<i32, i64>,
     pub install_sends: HashMap<(i64, String, String), Amount>,
     pub pulses: HashMap<(i64, String), i64>,
     pub findings: Vec<Finding>,
@@ -369,6 +370,7 @@ impl Ledger {
             me: Me::default(),
             pending: HashMap::new(),
             installs: HashMap::new(),
+            joined: HashMap::new(),
             install_sends: HashMap::new(),
             pulses: HashMap::new(),
             findings: vec![],
@@ -510,6 +512,14 @@ impl Ledger {
                 }
             }
             None => {
+                let running = &self.installs;
+                self.joined.retain(|_, id| running.values().any(|v| v == id));
+                if !self.installs.is_empty() && !self.installs.contains_key(&flow.pid) && !self.joined.contains_key(&flow.pid) {
+                    let under = crate::apps::ancestors(flow.pid).into_iter().find_map(|p| self.installs.get(&p).copied());
+                    if let Some(id) = under {
+                        self.joined.insert(flow.pid, id);
+                    }
+                }
                 let direction = self.direction(flow.pid, flow.udp, local_port, flow.remote);
                 let at = Where { host: host.as_deref(), hints: self.resolver.hints(flow.pid), remote: flow.remote, local_port, udp: flow.udp, through_reader, wire, direction };
                 let place = place(&app, &process, &at);
@@ -577,7 +587,7 @@ impl Ledger {
         let Some(t) = self.flows.get_mut(&key) else { return };
         *t.counted.entry(now / 3600).or_default() += amount;
         *self.pending.entry(bucket(&t.app.id, &t.place, now / 3600)).or_default() += amount;
-        if let Some(id) = self.installs.get(&t.pid).copied().filter(|_| !t.place.lan) {
+        if let Some(id) = self.installs.get(&t.pid).or_else(|| self.joined.get(&t.pid)).copied().filter(|_| !t.place.lan) {
             let all = t.counted.values().fold(Amount::default(), |mut sum, a| {
                 sum += *a;
                 sum

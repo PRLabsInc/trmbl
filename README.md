@@ -98,7 +98,7 @@ How trmbl keeps to this:
 
 - The process behind the window puts itself in a macOS sandbox that refuses its own internet connections, including DNS lookups, before the window opens. It then tries to connect and shows the refusal in Settings. If macOS will not apply the sandbox, trmbl runs without it and Settings says so. Update checks are made by a separate helper process.
 - History is a SQLCipher database. Its key is locked to the Mac's Secure Enclave where there is one, and kept in the login keychain where there is not.
-- The Look inside certificate is made fresh each time and its private key stays in memory. Your account trusts it only if you choose Allow for an app that shows nothing, and macOS asks for your password. Turn off removes it. If you quit trmbl while it is trusted, it stays in your keychain until it expires, two days at most. Its key is gone by then.
+- The Look inside certificate is made fresh each time and its private key stays in memory. Your account trusts it only if you choose Allow for an app that shows nothing, and macOS asks for your password. Turn off removes it. If you quit trmbl while it is trusted, it stays in your keychain. It stops working within two days, and its key is gone as soon as trmbl quits.
 - trmbl reads the Mac's serial number and hardware ID only to recognize them inside what apps send. They are not stored or sent.
 
 ## How it knows
@@ -119,7 +119,7 @@ How trmbl keeps to this:
 | Connections coming in and going out, and open doors | Listening ports matched to live connections | Nothing |
 | Your router, Wi-Fi, DNS and proxy settings | The Mac's system network store | Nothing |
 | Devices on your network | The Mac's neighbor tables, read by the helper. trmbl never probes other devices | The helper |
-| Exact server names, and whether the data is encrypted | Apple's `tcpdump`, reading every TCP and UDP packet the Mac sends | Your password, once |
+| Exact server names, and whether the data is encrypted | Apple's `tcpdump`, reading every TCP and UDP packet the Mac sends | The helper |
 | Blocking | Rules in macOS's own `pf` firewall, under the anchor `com.apple/trmbl` | The same helper |
 | Built-in block lists | Servers trmbl classes as usage tracking or ad tracking, and the drop-off sites in `data/questionable.json`. The lists are inside the app and nothing is downloaded | The same helper |
 | What was inside | A reader on `127.0.0.1` for an app, browser or Terminal you open through it | You to pick the app |
@@ -144,7 +144,7 @@ The owner of an address is the network that announces it, from the list in `data
 - trmbl cannot see which files an AI agent opens or what it types and clicks. macOS shows that only to tools with Full Disk Access or Accessibility, and trmbl asks for neither.
 - An AI agent is known only if it is in `data/agents.json`. A program started by an agent and then handed to the system, so that nothing above it leads back to the agent, is not counted as the agent's.
 - Of the package tools, only npm has been run for real against trmbl. The others are matched by name and have not been tried. `uv pip install` is not recognized, a tool run with no command word is missed, and a build that fetches packages, such as `cargo build`, is not counted as an install.
-- An install is found by looking once a second, so one that starts and ends inside a second is missed, and so is a program under it that connects and ends within a moment. A tool started with an option that takes a value before its command word, such as a folder to work in, is not recognized. trmbl cannot see which packages came in, their versions, or what an install script read. Only the tools in `data/installers.json` are known.
+- An install is found by looking once a second, so one that starts and ends inside a second is missed. A program under it is tied to the install when it is seen running or when its connection is first seen, so one that ends before either can be missed. A tool started with an option that takes a value before its command word, such as a folder to work in, is not recognized. trmbl cannot see which packages came in, their versions, or what an install script read. Only the tools in `data/installers.json` are known.
 - The built-in block lists have not been loaded into a real Mac's firewall yet. A site that later moves to an address a list blocks is stopped too.
 - A built-in block list covers only servers this Mac has already sent to, by address, and only where trmbl read the server's name. A server on a list is blocked after its first contact, while trmbl is running. An address the Mac has also used for a server that is not on the list is left alone, so some listed servers stay reachable. Servers on a list are not looked up again, so one that moves to a new address is blocked after its next contact.
 - trmbl looks for a new version only while its window is open, and a staged update installs when trmbl quits. Started at login and never opened, it does not update.
