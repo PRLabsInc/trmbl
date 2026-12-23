@@ -51,10 +51,13 @@ pub fn list_about(list: &str) -> &'static str {
     }
 }
 
-pub fn on_list(list: &str, server: &str, kind: &str) -> bool {
+pub fn on_list(list: &str, sent: &Sent, drop: &dyn Fn(&str) -> bool) -> bool {
+    if !sent.named {
+        return false;
+    }
     match list {
-        "trackers" => kind == crate::kinds::Kind::Ads.id() || kind == crate::kinds::Kind::Analytics.id(),
-        "drop" => lookups(server).iter().any(|h| crate::risk::drop_site(h)),
+        "trackers" => sent.basis == crate::kinds::Basis::Name.id() && (sent.kind == crate::kinds::Kind::Ads.id() || sent.kind == crate::kinds::Kind::Analytics.id()),
+        "drop" => lookups(&sent.server).iter().any(|h| drop(h)),
         _ => false,
     }
 }
@@ -65,6 +68,8 @@ pub struct Sent {
     pub company: String,
     pub address: String,
     pub kind: String,
+    pub basis: String,
+    pub named: bool,
     pub last: i64,
 }
 
@@ -83,16 +88,24 @@ impl Cover {
         self.keep.iter().filter(|(l, _)| l == list).map(|(_, s)| s.address.as_str()).collect::<BTreeSet<_>>().len()
     }
 
+    pub fn has(&self, list: &str, server: &str) -> bool {
+        self.keep.iter().any(|(l, s)| l == list && s.server == server)
+    }
+
     pub fn left_alone(&self, list: &str) -> usize {
         self.shared.iter().filter(|(l, _)| l == list).count()
     }
 }
 
 pub fn cover(rows: &[Sent]) -> Cover {
+    cover_with(rows, &crate::risk::drop_site)
+}
+
+pub fn cover_with(rows: &[Sent], drop: &dyn Fn(&str) -> bool) -> Cover {
     let mut out = Cover::default();
     for list in LISTS {
-        let mixed: BTreeSet<&str> = rows.iter().filter(|r| !on_list(list, &r.server, &r.kind)).map(|r| r.address.as_str()).collect();
-        for r in rows.iter().filter(|r| on_list(list, &r.server, &r.kind)) {
+        let mixed: BTreeSet<&str> = rows.iter().filter(|r| !on_list(list, r, drop)).map(|r| r.address.as_str()).collect();
+        for r in rows.iter().filter(|r| on_list(list, r, drop)) {
             match mixed.contains(r.address.as_str()) {
                 true => out.shared.insert((list.to_string(), r.address.clone())),
                 false => {
@@ -429,7 +442,7 @@ mod tests {
     }
 
     fn sent(server: &str, address: &str, kind: &str) -> Sent {
-        Sent { server: server.into(), company: String::new(), address: address.into(), kind: kind.into(), last: 0 }
+        Sent { server: server.into(), company: String::new(), address: address.into(), kind: kind.into(), basis: "name".into(), named: true, last: 0 }
     }
 
     #[test]
@@ -439,14 +452,19 @@ mod tests {
             sent("ads.pixmoth.example", "203.0.113.21", "ads"),
             sent("shop.pixmoth.example", "203.0.113.21", "web"),
             sent("count.pixmoth.example", "203.0.113.22", "analytics"),
-            sent("files.webhook.site", "203.0.113.30", "web"),
+            sent("files.dropmitten.example", "203.0.113.30", "web"),
             sent("mail.example", "203.0.113.40", "mail"),
+            Sent { named: false, ..sent("ads.guessed.example", "203.0.113.50", "ads") },
+            Sent { basis: "app".into(), ..sent("count.guessed.example", "203.0.113.51", "analytics") },
+            Sent { named: false, ..sent("files.dropmitten.example", "203.0.113.52", "web") },
         ];
-        let c = cover(&rows);
+        let c = cover_with(&rows, &|h| h.ends_with("dropmitten.example"));
         assert_eq!((c.servers("trackers"), c.addresses("trackers"), c.left_alone("trackers")), (2, 2, 1));
         assert_eq!((c.servers("drop"), c.addresses("drop"), c.left_alone("drop")), (1, 1, 0));
         assert!(c.shared.contains(&("trackers".into(), "203.0.113.21".into())));
         assert!(c.keep.iter().all(|(_, s)| s.address != "203.0.113.21" && s.address != "203.0.113.40"));
+        assert!(c.keep.iter().all(|(_, s)| !["203.0.113.50", "203.0.113.51", "203.0.113.52"].contains(&s.address.as_str())));
+        assert!(c.has("trackers", "ads.pixmoth.example") && !c.has("trackers", "ads.guessed.example"));
     }
 
     #[test]

@@ -17,7 +17,7 @@ pub fn warning(b: &Block) -> String {
             "Nothing on this Mac will reach networks registered in {c}. This goes by where each network is registered, so some machines there may sit elsewhere, and some sites you use may stop working."
         ),
         Block::List(l) => format!(
-            "Nothing on this Mac will reach the {} it has already sent to. One it has never used is blocked after its first contact, while trmbl is running. An address this Mac has also used for something else is left alone, so those can still get through.",
+            "Nothing on this Mac will reach the {} it has already sent to. One it has never used is blocked after its first contact, while trmbl is running. Only servers whose name trmbl read are counted. An address this Mac has also used for something else is left alone, so those can still get through. A site that later moves to a blocked address is stopped too.",
             crate::blocks::list_name(l).to_lowercase()
         ),
     }
@@ -94,7 +94,7 @@ impl Shell {
     }
 
     pub fn blocked_by(&self, server: &str, company: &str, country: Option<&str>) -> Option<Block> {
-        self.blocks.on.iter().find(|b| b.covers(server, company, country)).cloned()
+        self.blocks.on.iter().find(|b| b.covers(server, company, country) || matches!(b, Block::List(l) if self.data.lists.has(l, server))).cloned()
     }
 
     pub fn change_blocks(&mut self, change: impl FnOnce(&mut crate::blocks::Blocks), cx: &mut Context<Self>) {
@@ -117,14 +117,18 @@ impl Shell {
         let on = self.blocks.on.contains(&b);
         let id = SharedString::from(format!("block-{id}"));
         if on {
-            return secondary(id, "Unblock", &p).on_click(cx.listener(move |s, _, _, cx| {
+            return secondary(id, if matches!(b, Block::List(_)) { "Turn off" } else { "Unblock" }, &p).on_click(cx.listener(move |s, _, _, cx| {
                 let b = b.clone();
                 s.change_blocks(|all| {
                     all.toggle(b);
                 }, cx);
             }));
         }
-        secondary(id, format!("Block {}", b.what().to_lowercase()), &p).on_click(cx.listener(move |s, _, _, cx| {
+        let label = match &b {
+            Block::List(_) => "Turn on".to_string(),
+            _ => format!("Block {}", b.what().to_lowercase()),
+        };
+        secondary(id, label, &p).on_click(cx.listener(move |s, _, _, cx| {
             s.block_ask = Some(b.clone());
             s.block_note = None;
             cx.notify();
@@ -259,7 +263,7 @@ impl Shell {
                 let (servers, addresses, alone) = (cover.servers(list), cover.addresses(list), cover.left_alone(list));
                 let found = match (servers, on) {
                     (0, _) => "This Mac has not sent to one yet.".to_string(),
-                    (_, true) => format!("Blocking {} for {}.", super::parts::count(addresses, "address", "addresses"), super::parts::count(servers, "server this Mac has used", "servers this Mac has used")),
+                    (_, true) => format!("On. It covers {} for {}.", super::parts::count(addresses, "address", "addresses"), super::parts::count(servers, "server this Mac has used", "servers this Mac has used")),
                     (_, false) => format!("Would block {} for {}.", super::parts::count(addresses, "address", "addresses"), super::parts::count(servers, "server this Mac has used", "servers this Mac has used")),
                 };
                 let shared = (alone > 0).then(|| format!("{} left alone because this Mac also used {} for something else.", super::parts::count(alone, "address is", "addresses are"), if alone == 1 { "it" } else { "them" }));
@@ -285,7 +289,7 @@ impl Shell {
                     .child(self.block_button(&format!("list-{list}"), b, cx))
             })
             .collect();
-        section("Block lists inside trmbl").child(card(&p).children(rows)).child(small("These lists are inside trmbl. Nothing is downloaded. A list covers only servers this Mac has already sent to, by address.", &p).mt(px(8.)))
+        section("Block lists inside trmbl").child(card(&p).children(rows)).child(small("These lists are inside trmbl. Nothing is downloaded. A list covers only servers this Mac has already sent to, by address, and only where trmbl read the server's name.", &p).mt(px(8.)))
     }
 
     pub fn blocked_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {

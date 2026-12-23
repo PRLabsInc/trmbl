@@ -524,11 +524,11 @@ impl Store {
     }
 
     fn sent_everywhere(&self) -> Result<Vec<crate::blocks::Sent>> {
-        let mut q = self.db.prepare("SELECT host, likely, address, company, kind, max(hour) FROM traffic WHERE lan = 0 AND address != '' GROUP BY host, likely, address, company, kind")?;
+        let mut q = self.db.prepare("SELECT host, likely, address, company, kind, max(hour), basis FROM traffic WHERE lan = 0 AND address != '' GROUP BY host, likely, address, company, kind, basis")?;
         let rows = q.query_map([], |r| {
             let (host, likely, address): (String, String, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
             let server = server_name(&host, &likely, &address).to_string();
-            Ok(crate::blocks::Sent { server, company: r.get(3)?, address, kind: r.get(4)?, last: r.get::<_, i64>(5)? * 3600 })
+            Ok(crate::blocks::Sent { server, company: r.get(3)?, address, kind: r.get(4)?, basis: r.get(6)?, named: !host.is_empty(), last: r.get::<_, i64>(5)? * 3600 })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }

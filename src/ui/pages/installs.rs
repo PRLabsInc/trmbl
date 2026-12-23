@@ -154,7 +154,8 @@ impl Shell {
                             .gap(px(10.))
                             .child(small(format!("Installs started, by hour, from {} to {}", when(start * 3600), when((start + hours as i64) * 3600 - 1)), &p))
                             .child(chart::counts(series, 140., &p))
-                            .child(div().flex().flex_wrap().gap_x(px(18.)).gap_y(px(6.)).children(legend)),
+                            .child(div().flex().flex_wrap().gap_x(px(18.)).gap_y(px(6.)).children(legend))
+                            .child(small("The scale is stretched near zero so a single install shows.", &p)),
                     )
                     .children(cards)
                     .into_any_element()
