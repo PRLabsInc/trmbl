@@ -167,7 +167,7 @@ impl Shell {
                     .gap(px(6.))
                     .child(heading("How installs are found"))
                     .child(soft("trmbl reads the list of running programs once a second and knows a package tool by its name and the word after it, such as install or add. It keeps the tool and that word and nothing else from the command.", &p))
-                    .child(soft("An install that starts and ends inside a second is missed. So is a program it starts that connects and ends within a moment. trmbl cannot see which packages came in, their versions, or what an install script read.", &p)),
+                    .child(soft("An install that starts and ends inside a second is missed. A program it starts is tied to the install when trmbl sees it running or first sees its connection, so one that ends before either can be missed. trmbl cannot see which packages came in, their versions, or what an install script read.", &p)),
             )
     }
 }

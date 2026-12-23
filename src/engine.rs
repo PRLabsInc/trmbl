@@ -457,6 +457,10 @@ impl Engine {
             wall.counts = counts;
             wall.firewall = crate::netwatch::firewall();
         });
+        #[cfg(debug_assertions)]
+        if crate::demo::on() {
+            return Ok(nets.len());
+        }
         let servers = crate::blocks::names_to_look_up(&b.on, &seen);
         if !servers.is_empty() {
             self.command(Command::LookUp { servers });
