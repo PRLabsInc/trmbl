@@ -16,6 +16,7 @@ fn main() {
     println!("cargo:rerun-if-changed=native/wifi.m");
     println!("cargo:rerun-if-changed=native/health.m");
     println!("cargo:rerun-if-changed=native/notify.m");
+    println!("cargo:rerun-if-changed=native/login.m");
     println!("cargo:rerun-if-changed=native/vault.swift");
     vault(&says);
     cities();
@@ -27,6 +28,7 @@ fn main() {
         .file("native/wifi.m")
         .file("native/health.m")
         .file("native/notify.m")
+        .file("native/login.m")
         .flag("-fobjc-arc")
         .flag("-Wno-deprecated-declarations")
         .compile("trmbl_native");
@@ -45,6 +47,7 @@ fn main() {
     println!("cargo:rustc-link-lib=framework=SystemConfiguration");
     println!("cargo:rustc-link-lib=framework=CoreWLAN");
     println!("cargo:rustc-link-lib=framework=UserNotifications");
+    println!("cargo:rustc-link-lib=framework=ServiceManagement");
 }
 
 fn vault(says: &dyn Fn(&str, &[&str]) -> Option<String>) {
