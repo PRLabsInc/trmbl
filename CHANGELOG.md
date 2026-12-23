@@ -6,7 +6,9 @@ Versions are written as `version (build)`, the same as on the About page.
 
 ## Unreleased
 
-These changes are merged or in review, and are not in a build you can download yet.
+Nothing yet.
+
+## 0.8.0 (43), 2026-12-24
 
 ### Added
 
