@@ -9,6 +9,7 @@ Versions are written as `version (build)`, the same as on the About page.
 ### Added
 
 - **Skydive is counted on its own.** OpenAI's Skydive ships inside the ChatGPT app, so build 43 counts it as ChatGPT. trmbl now lists Skydive as its own agent, marked as able to operate the Mac, with its own connections and its own count of times it ran. This was checked against the Skydive app's files on a Mac. It has not been checked while Skydive was running. Skydive's own history starts with the build that has this change. What it did before stays under ChatGPT.
+- **Nine more package managers on the Installs page.** Deno, pipx, PDM, Conda (with mamba and micromamba), MacPorts, CocoaPods, Composer, NuGet through `dotnet`, and Maven. That makes 21. None of the nine has been run for real against trmbl yet; they are matched by name, and Maven by the Java program it starts. Gradle and Swift Package Manager are not covered.
 
 ## 0.8.0 (43), 2026-12-24
 
