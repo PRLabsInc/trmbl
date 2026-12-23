@@ -12,6 +12,7 @@ mod geo;
 mod inspect;
 mod kinds;
 mod ledger;
+mod login;
 mod owners;
 mod ports;
 mod logos;

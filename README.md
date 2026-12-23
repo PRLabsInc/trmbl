@@ -27,6 +27,7 @@ What trmbl learns about your apps and your network is stored on your Mac, encryp
 | :--- | :--- |
 | **Right now** | Every app that sent data in the last 20 seconds, how much, and the servers and companies that received it |
 | **Apps, companies, servers** | Where each app's data went this hour, today, over 7 days or since you installed trmbl, with every server on a world map |
+| **AI agents** | How many connections each AI agent made, how many programs it started and how often it ran, by hour, with the programs it started and where they connected |
 | **Worth a look** | The odd ones, each with its reason: data sent in the open, a program running from a temporary folder, an address with no listed owner, a tracker |
 | **Look inside** | Pick an app and trmbl tells you what it sends: a prompt, a photo, a location, an ID for your Mac. Contents are shown to you and never saved |
 | **Blocked** | Block a server, a company or a country for every app, both ways, through macOS's own firewall. Save block lists as profiles |
@@ -59,7 +60,7 @@ Download trmbl from [trmbl.prlabs.si](https://trmbl.prlabs.si), open the disk im
 
 ### 2. Open it
 
-App counts, ports and history need nothing from you. trmbl starts counting when it opens and counts only while it is open.
+App counts, ports and history need nothing from you. trmbl starts counting when it opens and keeps counting after you close the window, from the menu bar, until you quit it. To count from the moment you log in, turn on **Keep counting from login** under About.
 
 ### 3. Say yes once, if you want more
 
@@ -100,6 +101,8 @@ How trmbl keeps to this:
 | Layer | Source | Needs |
 | :--- | :--- | :--- |
 | App, process, size, time and address of each send | macOS network statistics for your apps, `nettop` for system services | Nothing |
+| Which AI agent a program belongs to | The list in `data/agents.json`, matched against the program and each program above it in the chain that started it | Nothing |
+| Programs an AI agent started | The list of running programs, read once a second | Nothing |
 | Likely server names | Links in how a program was started | Nothing |
 | Bytes and packets in and out of Wi-Fi, Ethernet and other adapters | `netstat`, every second | Nothing |
 | Samples in and out of the headphone jack, speakers and microphones, and the app using them | CoreAudio stream format, measured rate and running state, every second. Nothing is recorded | Nothing |
@@ -125,7 +128,11 @@ The owner of an address is the network that announces it, from the list in `data
 
 ## Limits
 
-- Traffic is counted only while trmbl is open.
+- Nothing is counted while trmbl is not running. The AI agents page shows each stretch it missed. Closing the window does not stop the count; quitting does.
+- Programs an AI agent starts are found by looking once a second, so one that starts and ends inside a second can be missed. Read that count as at least this many. Connections are a full count.
+- trmbl cannot see which files an AI agent opens or what it types and clicks. macOS shows that only to tools with Full Disk Access or Accessibility, and trmbl asks for neither.
+- An AI agent is known only if it is in `data/agents.json`. A program started by an agent and then handed to the system, so that nothing above it leads back to the agent, is not counted as the agent's.
+- With **Keep counting from login** on, a staged update installs the next time trmbl quits, which may be at your next restart.
 - trmbl cannot yet block a single app or ask before an app connects. That needs a part of macOS that only Apple-approved apps may use.
 - Blocks work by address. They stay on when trmbl is closed, but a blocked server that moves to a new address is followed only while trmbl is open. A company's server that this Mac has never used is blocked after its first contact.
 - Name lookups to the DNS servers your Mac is set to use are never blocked, so a block cannot take the whole Mac offline.
@@ -186,10 +193,11 @@ python3 tools/pack_owners.py ip2asn-combined.tsv.gz data/owners.bin.zst
 | `src/risk.rs`, `src/classify.rs`, `src/kinds.rs` | Why a send is worth a look, and what kind of data it was |
 | `src/inspect.rs` | Look inside: the local reader and what it recognizes |
 | `src/relay.rs`, `src/blocks.rs` | The root helper and the firewall rules |
+| `src/agents.rs` | Which programs are AI agents, what they started and how often |
 | `src/netwatch.rs`, `src/macwatch.rs` | Your network and this Mac |
 | `src/update.rs` | Signed self-update |
-| `native/` | Objective-C and Swift for the menu bar, ports, Wi-Fi, notifications and the Secure Enclave |
-| `data/` | Hand-written lists of services, apps and VPN networks, and the packed owner list |
+| `native/` | Objective-C and Swift for the menu bar, ports, Wi-Fi, notifications, starting at login and the Secure Enclave |
+| `data/` | Hand-written lists of services, apps, AI agents and VPN networks, and the packed owner list |
 
 ## Contributing
 

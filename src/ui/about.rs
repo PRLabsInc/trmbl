@@ -135,6 +135,28 @@ impl Shell {
             })))
     }
 
+    fn login_card(&self, cx: &mut Context<Self>) -> Div {
+        let p = self.p;
+        let state = crate::login::state();
+        let button = match state {
+            crate::login::State::Off => Some(primary("start-at-login", "Turn on", &p)),
+            crate::login::State::On | crate::login::State::NeedsApproval => Some(secondary("start-at-login", "Turn off", &p)),
+            crate::login::State::Unavailable => None,
+        };
+        card(&p)
+            .p(px(16.))
+            .flex_row()
+            .items_center()
+            .gap(px(16.))
+            .child(div().flex_1().min_w_0().child(heading("Keep counting from login")).child(soft(state.text(), &p)))
+            .children(button.map(|b| {
+                b.on_click(cx.listener(move |_, _, _, cx| {
+                    crate::login::set(state == crate::login::State::Off);
+                    cx.notify();
+                }))
+            }))
+    }
+
     pub fn about_page(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.p;
         let build = update::build().map(|b| b.to_string()).unwrap_or_else(|| "Development".into());
@@ -159,7 +181,8 @@ impl Shell {
                     .children(self.install_note())
                     .child(self.update_card(cx))
                     .children((!self.live.launch_note.is_empty()).then(|| body(self.live.launch_note.clone()).text_color(p.warn)))
-                    .child(self.auto_card(cx)),
+                    .child(self.auto_card(cx))
+                    .child(self.login_card(cx)),
             )
             .child(
                 section("About this version").child(

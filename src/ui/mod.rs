@@ -1003,8 +1003,10 @@ pub fn run(engine: Arc<Engine>) {
         if !peek || std::env::args().any(|a| a == "--bar") {
             bar::start(engine.clone(), launch.clone(), cx);
         }
-        open(engine, launch, cx);
-        if !peek {
+        if peek || !crate::login::launched_at_login() {
+            open(engine, launch, cx);
+        }
+        if !peek && !cx.windows().is_empty() {
             cx.activate(true);
         }
     });
