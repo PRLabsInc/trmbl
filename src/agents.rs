@@ -19,7 +19,7 @@ impl Works {
             Works::Code => "Writes and runs code",
             Works::Chat => "Chat app",
             Works::Local => "Runs models on this Mac",
-            Works::Operate => "Sees the screen, clicks and types for you",
+            Works::Operate => "Can see the screen, click and type",
         }
     }
 }
