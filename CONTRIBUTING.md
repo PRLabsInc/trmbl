@@ -26,6 +26,7 @@ Set `TRMBL_DATA_DIR` to an empty folder while you work, so a development build n
 - Use maintained libraries for parsing, cryptography and file formats instead of writing your own.
 - The code has no comments. Names carry the meaning. Keep it that way.
 - Words in the app are plain and short. Say what happened and what the person can do.
+- Every change a person can see gets a line in [CHANGELOG.md](CHANGELOG.md) under Unreleased: what they can now do, and what it cannot do yet.
 
 ## Pull requests
 

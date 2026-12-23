@@ -9,15 +9,15 @@
 [![Apple silicon and Intel](https://img.shields.io/badge/Mac-Apple_silicon_and_Intel-111111.svg)](#requirements)
 [![Rust](https://img.shields.io/badge/built_with-Rust-111111.svg)](rust-toolchain.toml)
 
-[Download](https://trmbl.prlabs.si) · [What it does](#what-it-does) · [Privacy](#what-leaves-your-mac) · [How it knows](#how-it-knows) · [Limits](#limits) · [Build from source](#build-from-source) · [Website](https://trmbl.prlabs.si)
+[Download](https://trmbl.prlabs.si) · [What it does](#what-it-does) · [Privacy](#what-leaves-your-mac) · [How it knows](#how-it-knows) · [Limits](#limits) · [Changelog](CHANGELOG.md) · [Build from source](#build-from-source) · [Website](https://trmbl.prlabs.si)
 
-<a href="https://trmbl.prlabs.si"><img src="docs/screenshots/now.webp" alt="The Right now page: eight apps sending data, a live line for each one, what was sent while the person was away, and a bar for every day of the month" width="820"></a>
+<a href="https://trmbl.prlabs.si"><img src="docs/screenshots/now.webp" alt="The Right now page: the apps sending data, a live line for each one, what was sent while the person was away, and a picker for each day of the month" width="820"></a>
 
 </div>
 
 ---
 
-trmbl is a Mac app that shows which app sent your data where, when and how much, in plain words, as it happens. It points out the sends that are worth a look and says why, and it can block any server, company or country for every app on the Mac.
+trmbl is a Mac app that shows which app sent your data where, when and how much, in plain words, as it happens. It points out the sends that are worth a look and says why, and it can block any server, company or country for every app on the Mac. It counts what AI agents do on the Mac and shows where each package install connected.
 
 What trmbl learns about your apps and your network is stored on your Mac, encrypted, and is not sent anywhere. It is free. There is no account and nothing to sign up for.
 
@@ -28,21 +28,26 @@ What trmbl learns about your apps and your network is stored on your Mac, encryp
 | **Right now** | Every app that sent data in the last 20 seconds, how much, and the servers and companies that received it |
 | **Apps, companies, servers** | Where each app's data went this hour, today, over 7 days or since you installed trmbl, with every server on a world map |
 | **AI agents** | How many connections each AI agent made, how many programs it started and how often it ran, by hour and added up per company, with the programs it started and where they connected. It says when an agent that can operate the Mac is running |
+| **Installs** | Each run of a package tool such as npm, pip or Homebrew: who started it, and which servers the tool and the programs under it reached while it ran, split into the tool's own registry and everything else |
 | **Worth a look** | The odd ones, each with its reason: data sent in the open, a program running from a temporary folder, an address with no listed owner, a tracker |
 | **Look inside** | Pick an app and trmbl tells you what it sends: a prompt, a photo, a location, an ID for your Mac. Contents are shown to you and never saved |
-| **Blocked** | Block a server, a company or a country for every app, both ways, through macOS's own firewall. Save block lists as profiles |
+| **Firewall** | Block a server, a company or a country for every app, both ways, through macOS's own firewall. Turn on the built-in lists for trackers and ads and for drop-off sites. Save sets of blocks as profiles |
 | **Ports** | What moves through Wi-Fi, Ethernet, USB-C, disks, the headphone jack and the microphone, each second, and which app is behind it |
 | **Your network** | New devices, a changed router, a copycat Wi-Fi, changed DNS or proxy settings |
 | **This Mac** | New startup items, changed app signatures, sharing services that are on, and what was sent while you were away |
 
 <table>
 <tr>
+<td width="50%"><img src="docs/screenshots/agents.webp" alt="The AI agents page: connections and programs started by each company's agents, one line per company, and a note that an agent that can operate the Mac is running"></td>
+<td width="50%"><img src="docs/screenshots/installs.webp" alt="The Installs page: each install, who started it, its registry, and the servers it reached outside the registry"></td>
+</tr>
+<tr>
 <td width="50%"><img src="docs/screenshots/app.webp" alt="One app's page: what it sent today, the servers it sends to and the kind of data"></td>
 <td width="50%"><img src="docs/screenshots/servers.webp" alt="The Servers page with a world map of where the Mac sent data today and a list of servers with their risk"></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/look.webp" alt="The Worth a look page listing findings with the reason for each"></td>
-<td width="50%"><img src="docs/screenshots/blocked.webp" alt="The Blocked page with a blocked server, a blocked company and saved profiles"></td>
+<td width="50%"><img src="docs/screenshots/firewall.webp" alt="The Firewall page with a blocked server, a blocked company, the two built-in lists and saved profiles"></td>
 </tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/inside.webp" alt="Look inside reading what one app sends"></td>
@@ -84,7 +89,7 @@ trmbl does go online for these, and only these:
 | A few seconds after it opens, then every few hours | `trmbl.prlabs.si` | A request for the newest version's signed description for your chip. Nothing about you or your Mac |
 | A newer version exists | `trmbl.prlabs.si` | A request for the update file. It is installed only if its size, checksum and signature match |
 | Blocking is on | Your Mac's own DNS | The address of `trmbl.prlabs.si` is looked up, so a block can never cut off updates |
-| A server or company is blocked | Your Mac's own DNS | The names of the blocked servers are looked up every 15 seconds while trmbl is open, so a block follows a server to a new address |
+| A server or company is blocked | Your Mac's own DNS | The names of the blocked servers are looked up every 15 seconds while trmbl is running, so a block follows a server to a new address |
 | You use Look inside | Wherever the app you picked was already sending | That app's traffic passes through a reader on `127.0.0.1` on its way out. trmbl adds nothing to it |
 
 As with any request, the server sees the IP address it came from. Automatic updates can be turned off on the About page. A copy you build yourself with `packaging/bundle.sh` makes the same update check.
@@ -102,7 +107,9 @@ How trmbl keeps to this:
 | :--- | :--- | :--- |
 | App, process, size, time and address of each send | macOS network statistics for your apps, `nettop` for system services | Nothing |
 | Which AI agent a program belongs to | The list in `data/agents.json`, matched against the program and each program above it in the chain that started it. An agent is matched by its app's identifier where that was checked on a real install, and otherwise by its app or program name | Nothing |
-| Whether an AI agent can operate the Mac | A mark in `data/agents.json` for agents whose makers say they can see the screen and use the keyboard and mouse. trmbl shows it while that agent is running | Nothing |
+| Whether an AI agent can operate the Mac | A mark in `data/agents.json`, written by hand, for agents that offer a feature that sees the screen and uses the keyboard and mouse. trmbl shows it while that agent is running | Nothing |
+| Package installs | The list in `data/installers.json`, matched against each new program's name and the word after it, such as `install`. The list of running programs is read once a second. Only the tool and that word are kept from the command | Nothing |
+| Where an install connected | Every connection made by the tool, or by a program started under it, while the tool ran. Telling the registry from other servers goes by server name | Nothing. Without exact server names, most servers show as an address and trmbl says it cannot tell |
 | Programs an AI agent started | The list of running programs, read once a second | Nothing |
 | Likely server names | Links in how a program was started | Nothing |
 | Bytes and packets in and out of Wi-Fi, Ethernet and other adapters | `netstat`, every second | Nothing |
@@ -113,6 +120,7 @@ How trmbl keeps to this:
 | Devices on your network, your router, Wi-Fi, DNS and proxy settings | The Mac's neighbor tables and system network store. trmbl never probes other devices | Nothing |
 | Exact server names, and whether the data is encrypted | Apple's `tcpdump`, reading the start of each connection | Your password, once |
 | Blocking | Rules in macOS's own `pf` firewall, under the anchor `com.apple/trmbl` | The same helper |
+| Built-in block lists | Servers trmbl classes as usage tracking or ad tracking, and the drop-off sites in `data/questionable.json`. The lists are inside the app and nothing is downloaded | The same helper |
 | What was inside | A reader on `127.0.0.1` for an app, browser or Terminal you open through it | You to pick the app |
 
 The helper is `si.prlabs.trmbl.reader`, a short shell script that runs as root from the moment you add it until Settings removes it. It keeps the addresses you chose to block loaded in the firewall, checks every 15 seconds that they are still there, puts them back if they are not, and tells trmbl what the firewall holds. It runs `tcpdump` on the first bytes of each packet only while trmbl is there to receive them. It takes no commands: it reads one list of addresses and writes to two sockets, all in trmbl's own folder.
@@ -134,9 +142,11 @@ The owner of an address is the network that announces it, from the list in `data
 - trmbl says when an agent that can operate the Mac is running. It cannot tell whether you allowed it to, or whether it is doing so right now. macOS does not show a tool without Accessibility which program a click or key press came from.
 - trmbl cannot see which files an AI agent opens or what it types and clicks. macOS shows that only to tools with Full Disk Access or Accessibility, and trmbl asks for neither.
 - An AI agent is known only if it is in `data/agents.json`. A program started by an agent and then handed to the system, so that nothing above it leads back to the agent, is not counted as the agent's.
+- An install is found by looking once a second, so one that starts and ends inside a second is missed, and so is a program under it that connects and ends within a moment. A tool started with an option that takes a value before its command word, such as a folder to work in, is not recognized. trmbl cannot see which packages came in, their versions, or what an install script read. Only the tools in `data/installers.json` are known.
+- A built-in block list covers only servers this Mac has already sent to, by address. A server on a list is blocked after its first contact, while trmbl is running. An address the Mac has also used for a server that is not on the list is left alone, so some listed servers stay reachable. Servers on a list are not looked up again, so one that moves to a new address is blocked after its next contact.
 - trmbl looks for a new version only while its window is open, and a staged update installs when trmbl quits. Started at login and never opened, it does not update.
 - trmbl cannot yet block a single app or ask before an app connects. That needs a part of macOS that only Apple-approved apps may use.
-- Blocks work by address. They stay on when trmbl is closed, but a blocked server that moves to a new address is followed only while trmbl is open. A company's server that this Mac has never used is blocked after its first contact.
+- Blocks work by address. They stay on when trmbl is closed, but a blocked server that moves to a new address is followed only while trmbl is running. A company's server that this Mac has never used is blocked after its first contact.
 - Name lookups to the DNS servers your Mac is set to use are never blocked, so a block cannot take the whole Mac offline.
 - A block can miss traffic sent through a proxy, iCloud Private Relay or Tor, and it can stop other sites that share a blocked address. trmbl says when one of those is on.
 - A blocked connection hangs until it times out.
@@ -196,10 +206,11 @@ python3 tools/pack_owners.py ip2asn-combined.tsv.gz data/owners.bin.zst
 | `src/inspect.rs` | Look inside: the local reader and what it recognizes |
 | `src/relay.rs`, `src/blocks.rs` | The root helper and the firewall rules |
 | `src/agents.rs` | Which programs are AI agents, what they started and how often |
+| `src/installs.rs` | Which programs are package installs, and what belongs to each one |
 | `src/netwatch.rs`, `src/macwatch.rs` | Your network and this Mac |
 | `src/update.rs` | Signed self-update |
 | `native/` | Objective-C and Swift for the menu bar, ports, Wi-Fi, notifications, starting at login and the Secure Enclave |
-| `data/` | Hand-written lists of services, apps, AI agents and VPN networks, and the packed owner list |
+| `data/` | Hand-written lists of services, apps, AI agents, package tools and VPN networks, and the packed owner list |
 
 ## Contributing
 

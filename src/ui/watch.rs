@@ -516,7 +516,7 @@ impl Shell {
         let line = if share >= 1.0 {
             format!("Over your plan by {}. It resets in {}.", bytes(m.used - cap), count(left as usize, "day", "days"))
         } else {
-            format!("{} left. It resets in {}. Counted while trmbl is open.", bytes(cap - m.used), count(left as usize, "day", "days"))
+            format!("{} left. It resets in {}. Counted while trmbl is running.", bytes(cap - m.used), count(left as usize, "day", "days"))
         };
         Some(
             card(&p)
