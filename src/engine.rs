@@ -167,6 +167,7 @@ impl Engine {
             let mut watch = crate::agents::Watch::default();
             let mut active = crate::agents::Active::default();
             let mut installs = crate::installs::Running::default();
+            let mut unsettled = crate::installs::Unsettled::default();
             let mut joined: std::collections::HashMap<i32, i64> = Default::default();
             let mut shown: Vec<String> = vec![];
             let mut pending: std::collections::HashMap<(i64, crate::agents::Seen), i64> = Default::default();
@@ -185,16 +186,32 @@ impl Engine {
                     if let Some(seen) = seen.filter(|_| !look.first) {
                         *pending.entry((now() / 3600, seen)).or_default() += 1;
                     }
+                }
+                let again = unsettled.again(&running);
+                for pid in look.new.iter().chain(again.iter()) {
                     let above = crate::apps::ancestors(*pid);
-                    if installs.member(&above).is_none() {
-                        if let Some(command) = crate::apps::command(*pid).and_then(|a| crate::installs::read(crate::installs::catalog(), &a)) {
+                    if installs.member(&above).is_some() {
+                        unsettled.settle(*pid);
+                        continue;
+                    }
+                    let read = crate::apps::command(*pid).map(|a| crate::installs::read(crate::installs::catalog(), &a));
+                    match read {
+                        Some(crate::installs::Read::Install(command)) => {
+                            unsettled.settle(*pid);
                             found.push((*pid, above, command));
                         }
+                        Some(crate::installs::Read::Unsettled) if !again.contains(pid) => {
+                            let start = running.iter().find(|(p, _)| p == pid).map(|(_, s)| *s).unwrap_or_default();
+                            unsettled.add(*pid, start);
+                        }
+                        Some(crate::installs::Read::Unsettled) => {}
+                        _ => unsettled.settle(*pid),
                     }
                 }
                 for (pid, _, command) in crate::installs::roots(&found) {
                     let start = running.iter().find(|(p, _)| p == pid).map(|(_, s)| *s).unwrap_or_default();
-                    let id = engine.store.lock().ok().and_then(|s| s.start_install(command, start as i64, *pid, by.get(pid).map(|a| a.as_str())).ok());
+                    let agent = by.get(pid).cloned().or_else(|| crate::agents::judge(crate::agents::catalog(), &crate::apps::chain(*pid)).map(|s| s.agent));
+                    let id = engine.store.lock().ok().and_then(|s| s.start_install(command, start as i64, *pid, agent.as_deref()).ok());
                     if let Some(id) = id {
                         installs.begin(*pid, start, id);
                     }
