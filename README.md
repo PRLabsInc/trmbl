@@ -19,21 +19,21 @@
 
 trmbl is a Mac app that shows which app sent your data where, when and how much, in plain words, as it happens. It points out the sends that are worth a look and says why, and it can block any server, company or country for every app on the Mac. It counts what AI agents do on the Mac and shows where each package install connected.
 
-What trmbl learns about your apps and your network is stored on your Mac, encrypted, and is not sent anywhere. It is free. There is no account and nothing to sign up for.
+What trmbl learns about your apps and your network is stored on your Mac and is not sent anywhere. The history is encrypted; [a few files beside it are not](#limits). It is free. There is no account and nothing to sign up for.
 
 ## What it does
 
 | | |
 | :--- | :--- |
 | **Right now** | Every app that sent data in the last 20 seconds, how much, and the servers and companies that received it |
-| **Apps, companies, servers** | Where each app's data went this hour, today, over 7 days or since you installed trmbl, with every server on a world map |
+| **Apps, companies, servers** | Where each app's data went this hour, today, over 7 days or as far back as trmbl keeps history, which is 30 days unless you change it, with every server on a world map |
 | **AI agents** | How many connections each AI agent made, how many programs it started and how often it ran, by hour and added up per company, with the programs it started and where they connected. It says when an agent that can operate the Mac is running |
 | **Installs** | Each run of a package tool such as npm, pip or Homebrew: who started it, and which servers the tool and the programs under it reached while it ran, split into the tool's own registry and everything else |
 | **Worth a look** | The odd ones, each with its reason: data sent in the open, a program running from a temporary folder, an address with no listed owner, a tracker |
 | **Look inside** | Pick an app and trmbl tells you what it sends: a prompt, a photo, a location, an ID for your Mac. Contents are shown to you and never saved |
 | **Firewall** | Block a server, a company or a country for every app, both ways, through macOS's own firewall. Turn on the built-in lists for trackers and ads and for drop-off sites. Save sets of blocks as profiles |
-| **Ports** | What moves through Wi-Fi, Ethernet, USB-C, disks, the headphone jack and the microphone, each second, and which app is behind it |
-| **Your network** | New devices, a changed router, a copycat Wi-Fi, changed DNS or proxy settings |
+| **Ports** | What moves through Wi-Fi, Ethernet, USB-C, disks, the headphone jack and the microphone, each second, and which app is behind it. For sound, the app is named on macOS 14.2 or later |
+| **Your network** | New devices (with the helper), a changed router, a copycat Wi-Fi, changed DNS or proxy settings |
 | **This Mac** | New startup items, changed app signatures, sharing services that are on, and what was sent while you were away |
 
 <table>
@@ -72,8 +72,8 @@ App counts, ports and history need nothing from you. trmbl starts counting when 
 | You get | trmbl needs |
 | :--- | :--- |
 | Which app sent how much, to which address, and what moves through each port | Nothing |
-| Exact server names, whether data is encrypted, and blocking | Your password, once. It adds a small helper that runs as root |
-| What an app sends, in plain words | You to pick the app in Look inside |
+| Exact server names, whether data is encrypted, and blocking | Your password. It adds a small helper that runs as root. macOS asks again when the helper is updated or removed |
+| What an app sends, in plain words | You to pick the app in Look inside. An app that checks certificates also needs you to allow trmbl's certificate, with your password |
 | A note when something changes | Your yes to notifications, the first time there is something to say |
 
 trmbl never asks for the microphone, camera, screen recording, location, contacts, accessibility or full disk access.
@@ -86,9 +86,9 @@ trmbl does go online for these, and only these:
 
 | When | Where | What is sent |
 | :--- | :--- | :--- |
-| A few seconds after it opens, then every few hours | `trmbl.prlabs.si` | A request for the newest version's signed description for your chip. Nothing about you or your Mac |
+| A few seconds after it opens, then every few hours | `trmbl.prlabs.si` | A request for the newest version's signed description for your chip, made with macOS's own `curl`. The server sees your address and curl's version, and nothing else about you or your Mac |
 | A newer version exists | `trmbl.prlabs.si` | A request for the update file. It is installed only if its size, checksum and signature match |
-| Blocking is on | Your Mac's own DNS | The address of `trmbl.prlabs.si` is looked up, so a block can never cut off updates |
+| Blocking is on | Your Mac's own DNS | The address of `trmbl.prlabs.si` is looked up, so a block does not cut off updates. Every address that name has is let through for every app |
 | A server or company is blocked | Your Mac's own DNS | The names of the blocked servers are looked up every 15 seconds while trmbl is running, so a block follows a server to a new address |
 | You use Look inside | Wherever the app you picked was already sending | That app's traffic passes through a reader on `127.0.0.1` on its way out. trmbl adds nothing to it |
 
@@ -96,9 +96,9 @@ As with any request, the server sees the IP address it came from. Automatic upda
 
 How trmbl keeps to this:
 
-- The process behind the window puts itself in a macOS sandbox that blocks all internet access, including DNS, before the window opens. It then tries to connect and shows the refusal in Settings. Update checks are made by a separate helper process.
+- The process behind the window puts itself in a macOS sandbox that refuses its own internet connections, including DNS lookups, before the window opens. It then tries to connect and shows the refusal in Settings. If macOS will not apply the sandbox, trmbl runs without it and Settings says so. Update checks are made by a separate helper process.
 - History is a SQLCipher database. Its key is locked to the Mac's Secure Enclave where there is one, and kept in the login keychain where there is not.
-- The Look inside certificate is made fresh each time and its private key stays in memory. While Look inside is on, your account trusts that certificate, for two days at most. It is removed when you turn Look inside off.
+- The Look inside certificate is made fresh each time and its private key stays in memory. Your account trusts it only if you choose Allow for an app that shows nothing, and macOS asks for your password. Turn off removes it. If you quit trmbl while it is trusted, it stays in your keychain until it expires, two days at most. Its key is gone by then.
 - trmbl reads the Mac's serial number and hardware ID only to recognize them inside what apps send. They are not stored or sent.
 
 ## How it knows
@@ -113,19 +113,20 @@ How trmbl keeps to this:
 | Programs an AI agent started | The list of running programs, read once a second | Nothing |
 | Likely server names | Links in how a program was started | Nothing |
 | Bytes and packets in and out of Wi-Fi, Ethernet and other adapters | `netstat`, every second | Nothing |
-| Samples in and out of the headphone jack, speakers and microphones, and the app using them | CoreAudio stream format, measured rate and running state, every second. Nothing is recorded | Nothing |
+| Samples in and out of the headphone jack, speakers and microphones, and the app using them on macOS 14.2 or later | CoreAudio stream format, measured rate and running state, every second. Nothing is recorded | Nothing |
 | Bytes in and out of disks, SD cards and USB drives | IOKit disk driver counters, every second | Nothing |
 | What is plugged into USB-C, HDMI, MagSafe and SD, and whether a camera is on | IOKit and CoreMediaIO. macOS keeps no byte count for these, so none is shown | Nothing |
 | Connections coming in and going out, and open doors | Listening ports matched to live connections | Nothing |
-| Devices on your network, your router, Wi-Fi, DNS and proxy settings | The Mac's neighbor tables and system network store. trmbl never probes other devices | Nothing |
-| Exact server names, and whether the data is encrypted | Apple's `tcpdump`, reading the start of each connection | Your password, once |
+| Your router, Wi-Fi, DNS and proxy settings | The Mac's system network store | Nothing |
+| Devices on your network | The Mac's neighbor tables, read by the helper. trmbl never probes other devices | The helper |
+| Exact server names, and whether the data is encrypted | Apple's `tcpdump`, reading every TCP and UDP packet the Mac sends | Your password, once |
 | Blocking | Rules in macOS's own `pf` firewall, under the anchor `com.apple/trmbl` | The same helper |
 | Built-in block lists | Servers trmbl classes as usage tracking or ad tracking, and the drop-off sites in `data/questionable.json`. The lists are inside the app and nothing is downloaded | The same helper |
 | What was inside | A reader on `127.0.0.1` for an app, browser or Terminal you open through it | You to pick the app |
 
-The helper is `si.prlabs.trmbl.reader`, a short shell script that runs as root from the moment you add it until Settings removes it. It keeps the addresses you chose to block loaded in the firewall, checks every 15 seconds that they are still there, puts them back if they are not, and tells trmbl what the firewall holds. It runs `tcpdump` on the first bytes of each packet only while trmbl is there to receive them. It takes no commands: it reads one list of addresses and writes to two sockets, all in trmbl's own folder.
+The helper is `si.prlabs.trmbl.reader`, a short shell script that runs as root from the moment you add it until Settings removes it. It keeps the addresses you chose to block loaded in the firewall, checks every 15 seconds that they are still there, puts them back if they are not, and tells trmbl what the firewall holds. It runs `tcpdump` on every TCP and UDP packet the Mac sends, up to 1,600 bytes of each, which is the whole packet on most networks, only while trmbl is there to receive them. It takes no commands. It reads one list of addresses in trmbl's folder, writes to two sockets there, and keeps four small files in `/var/run`. It also reads the Mac's DNS servers and neighbor tables, looks up `trmbl.prlabs.si`, and can turn macOS's firewall on and reload its rules.
 
-Contents seen by Look inside are held in memory and gone when you quit. Only the kind of data and its field name are kept. Passwords, cookies and keys are hidden on screen.
+Contents seen by Look inside are held in memory and gone when you quit. Only the kind of data and its field name are kept. Headers and JSON fields that look like passwords, cookies or keys are hidden on screen, and so are common key formats. A secret inside a plain form or text body is shown.
 
 ### Worth a look
 
@@ -142,22 +143,26 @@ The owner of an address is the network that announces it, from the list in `data
 - trmbl says when an agent that can operate the Mac is running. It cannot tell whether you allowed it to, or whether it is doing so right now. macOS does not show a tool without Accessibility which program a click or key press came from.
 - trmbl cannot see which files an AI agent opens or what it types and clicks. macOS shows that only to tools with Full Disk Access or Accessibility, and trmbl asks for neither.
 - An AI agent is known only if it is in `data/agents.json`. A program started by an agent and then handed to the system, so that nothing above it leads back to the agent, is not counted as the agent's.
+- Of the package tools, only npm has been run for real against trmbl. The others are matched by name and have not been tried. `uv pip install` is not recognized, a tool run with no command word is missed, and a build that fetches packages, such as `cargo build`, is not counted as an install.
 - An install is found by looking once a second, so one that starts and ends inside a second is missed, and so is a program under it that connects and ends within a moment. A tool started with an option that takes a value before its command word, such as a folder to work in, is not recognized. trmbl cannot see which packages came in, their versions, or what an install script read. Only the tools in `data/installers.json` are known.
-- A built-in block list covers only servers this Mac has already sent to, by address. A server on a list is blocked after its first contact, while trmbl is running. An address the Mac has also used for a server that is not on the list is left alone, so some listed servers stay reachable. Servers on a list are not looked up again, so one that moves to a new address is blocked after its next contact.
+- The built-in block lists have not been loaded into a real Mac's firewall yet. A site that later moves to an address a list blocks is stopped too.
+- A built-in block list covers only servers this Mac has already sent to, by address, and only where trmbl read the server's name. A server on a list is blocked after its first contact, while trmbl is running. An address the Mac has also used for a server that is not on the list is left alone, so some listed servers stay reachable. Servers on a list are not looked up again, so one that moves to a new address is blocked after its next contact.
 - trmbl looks for a new version only while its window is open, and a staged update installs when trmbl quits. Started at login and never opened, it does not update.
 - trmbl cannot yet block a single app or ask before an app connects. That needs a part of macOS that only Apple-approved apps may use.
 - Blocks work by address. They stay on when trmbl is closed, but a blocked server that moves to a new address is followed only while trmbl is running. A company's server that this Mac has never used is blocked after its first contact.
 - Name lookups to the DNS servers your Mac is set to use are never blocked, so a block cannot take the whole Mac offline.
 - A block can miss traffic sent through a proxy, iCloud Private Relay or Tor, and it can stop other sites that share a blocked address. trmbl says when one of those is on.
-- A blocked connection hangs until it times out.
-- trmbl does not protect itself from other programs running as you. Such a program could take the helper's socket and see the start of every packet the Mac sends, change the block list, or read trmbl's history, for example by running `trmbl --watch`. The history key is tied to the Mac, not to the app.
+- A blocked connection going out is refused at once. One coming in gets no answer.
+- trmbl does not protect itself from other programs running as you. Such a program could take the helper's socket and see every packet the Mac sends, change the block list, or read trmbl's history, for example by running `trmbl --watch`. The history key is tied to the Mac, not to the app.
 - A staged update waits in a folder next to the app until you quit, and is not checked again before it is installed.
-- A connection counts as coming in only when it reaches a port that this Mac is listening on. UDP without a fixed peer is shown as both ways.
+- A connection counts as coming in only when it reaches a port that this Mac is listening on. UDP without a fixed peer is shown as both ways, and UDP with one is shown as going out even when the other side started it.
 - The adapter's count includes the address labels on every packet, about 66 bytes each, so it is always larger than what apps sent.
 - A short system connection that opens and closes within one second can be missed.
 - Without server names, a cloud host can stand for many companies. A company that rents its servers shows as the host until server names are on.
 - The list of services in `data/services.json` is written by hand, so some services are missing.
 - Apps that accept only their own certificates refuse Look inside.
+- History is kept for 30 days unless you change it, and single sends for 7 days at most.
+- Only the history database is encrypted. The list of blocked addresses, app icons and the browser profile Look inside uses are plain files in trmbl's folder, and an export is a plain file in Downloads.
 - The app is not yet notarized by Apple, so macOS warns you the first time you open it.
 
 ## Requirements
@@ -175,7 +180,7 @@ cargo test
 ./packaging/bundle.sh
 ```
 
-The app lands in `dist/trmbl.app`. Set `ARCH=x86_64` for an Intel build; the default is Apple silicon. Set `TRMBL_BUILD` to choose the build number.
+The app lands in `dist/trmbl.app`. Set `ARCH=x86_64` for an Intel build; the default is Apple silicon. If that is not your Mac's own chip, run `rustup target add` for it first. Set `TRMBL_BUILD` to choose the build number.
 
 The first build downloads the Rust crates in `Cargo.lock` and, once, the current DB-IP City Lite file, which it packs into `data/cities.zst`.
 
@@ -185,11 +190,11 @@ To run a development build without touching your own trmbl history:
 TRMBL_DATA_DIR=/tmp/trmbl-dev cargo run
 ```
 
-With `TRMBL_DATA_DIR` set, trmbl keeps its database key in a plain file in that folder, so use it only for test data. A `cargo run` build does not update itself.
+With `TRMBL_DATA_DIR` set, trmbl keeps its database key in a plain file in that folder, so use it only for test data. A `cargo run` build does not update itself, and its map has no cities until `data/cities.zst` has been built.
 
 ### Updating the address owner list
 
-`data/owners.bin.zst` is packed from `ip2asn-combined.tsv.gz` by [iptoasn.com](https://iptoasn.com), dated 2026-11-01. The app never downloads it. To update it, download a newer file and run:
+`data/owners.bin.zst` is packed from `ip2asn-combined.tsv.gz` by [iptoasn.com](https://iptoasn.com). The app never downloads it. To update it, download a newer file and run:
 
 ```bash
 python3 tools/pack_owners.py ip2asn-combined.tsv.gz data/owners.bin.zst
@@ -203,13 +208,13 @@ python3 tools/pack_owners.py ip2asn-combined.tsv.gz data/owners.bin.zst
 | `src/capture` | Readers for network statistics, `nettop`, `tcpdump` output and QUIC first packets |
 | `src/ledger.rs`, `src/store.rs` | What was sent, by app, server and kind, in an encrypted SQLite database |
 | `src/risk.rs`, `src/classify.rs`, `src/kinds.rs` | Why a send is worth a look, and what kind of data it was |
-| `src/inspect.rs` | Look inside: the local reader and what it recognizes |
-| `src/relay.rs`, `src/blocks.rs` | The root helper and the firewall rules |
+| `src/inspect.rs` | Look inside: what it recognizes in what an app sends |
+| `src/relay.rs`, `src/blocks.rs` | The root helper, the firewall rules, the Look inside reader and the update helper |
 | `src/agents.rs` | Which programs are AI agents, what they started and how often |
 | `src/installs.rs` | Which programs are package installs, and what belongs to each one |
 | `src/netwatch.rs`, `src/macwatch.rs` | Your network and this Mac |
 | `src/update.rs` | Signed self-update |
-| `native/` | Objective-C and Swift for the menu bar, ports, Wi-Fi, notifications, starting at login and the Secure Enclave |
+| `native/` | Objective-C and Swift for the menu bar, ports, network counters, Wi-Fi, notifications, app signatures, the sandbox, starting at login and the Secure Enclave |
 | `data/` | Hand-written lists of services, apps, AI agents, package tools and VPN networks, and the packed owner list |
 
 ## Contributing

@@ -25,6 +25,7 @@ These changes are merged or in review, and are not in a build you can download y
 - **Fewer exceptions in the firewall.** DNS on port 53 is let through only to the servers your Mac is set to use. GitHub is no longer always let through, because updates come from `trmbl.prlabs.si`.
 - **Wording.** Pages that said "counted while trmbl is open" now say "running". Closing the window never stopped the count; quitting does.
 - **Screenshots** in the README were taken again from the current app.
+- **README corrected.** A line-by-line check against the code fixed claims that were wrong or too strong: what the helper reads and writes, when the Look inside certificate is trusted and removed, what is hidden on screen, which files are not encrypted, and how a blocked connection ends.
 
 ### Known limits
 
@@ -32,7 +33,9 @@ These changes are merged or in review, and are not in a build you can download y
 - A block list covers only servers this Mac has already sent to. An address the Mac has also used for something else is left alone.
 - Programs are found by looking once a second, so a program or an install that starts and ends inside a second can be missed.
 - trmbl cannot see which packages an install brought in, their versions, or which files an agent opened.
-- The new firewall helper has not yet been tried on a real Mac's firewall. Keep counting from login has not yet been tried on an installed build.
+- Of the package tools, only npm has been run for real against trmbl. The others are matched by name.
+- A block list counts only servers whose name trmbl read.
+- The new firewall helper and the block lists have not yet been tried on a real Mac's firewall. Keep counting from login has not yet been tried on an installed build.
 
 ## 0.8.0 (42), 2026-12-19
 

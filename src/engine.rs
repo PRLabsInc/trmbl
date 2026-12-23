@@ -146,6 +146,9 @@ impl Engine {
             crate::demo::stream(engine.signals.clone());
             crate::demo::watch(engine.clone());
             engine.change(|l| l.live.agents = vec!["glidepath".into(), "pairloom".into()]);
+            if let Ok(wanted) = engine.apply_blocks() {
+                engine.change(|l| l.live.wall.firewall = Some(crate::blocks::Firewall { at: i64::MAX / 2, wanted, held: wanted }));
+            }
         }
         if !demo {
             capture::nstat::start(engine.signals.clone()).map_err(anyhow::Error::msg)?;

@@ -328,6 +328,7 @@ pub fn seed(store: &mut Store, icons: &Path, at: i64) -> Result<()> {
     blocks.toggle(crate::blocks::Block::Company("Adwombat".into()));
     blocks.save_as("Focus");
     blocks.toggle(crate::blocks::Block::Server("in.dropmitten.example".into()));
+    blocks.toggle(crate::blocks::Block::List("trackers".into()));
     blocks.save_as("Everyday");
     store.set_note("blocks", &blocks)?;
     store.watch("away", &(at - 5 * 3600).to_string(), &(at - 3 * 3600 + 600), at - 3 * 3600)?;
