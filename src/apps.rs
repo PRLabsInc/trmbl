@@ -314,6 +314,21 @@ pub fn pid_path(pid: i32) -> Option<PathBuf> {
 }
 
 fn owning_app(path: &Path) -> Option<PathBuf> {
+    inner_agent_app(crate::agents::catalog(), path).or_else(|| outer_app(path))
+}
+
+fn inner_agent_app(list: &[crate::agents::Agent], path: &Path) -> Option<PathBuf> {
+    let text = path.to_string_lossy();
+    list.iter()
+        .flat_map(|a| a.paths.iter())
+        .filter(|mark| mark.ends_with(".app/"))
+        .filter_map(|mark| text.find(mark.as_str()).map(|at| (at, at + mark.len() - 1)))
+        .filter(|(at, _)| text[..*at].contains(".app/") || text[..*at].ends_with(".app"))
+        .min()
+        .map(|(_, end)| PathBuf::from(&text[..end]))
+}
+
+fn outer_app(path: &Path) -> Option<PathBuf> {
     let mut found = PathBuf::new();
     for part in path.components() {
         found.push(part);
@@ -476,6 +491,25 @@ fn process_args(pid: i32) -> Option<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_agent_app_inside_another_app_is_its_own_app() {
+        let list: Vec<crate::agents::Agent> = serde_json::from_str(
+            r#"[{"id":"handrail","name":"Handrail","company":"Northmodel","works":"operate","paths":["/Handrail.app/"],"operates":true},
+                {"id":"chatloom","name":"Chatloom","company":"Northmodel","works":"chat","paths":["/Chatloom.app/"]}]"#,
+        )
+        .unwrap();
+        let inner = Path::new("/Applications/Chatloom.app/Contents/Resources/Handrail.app/Contents/SharedSupport/HandrailHelper.app/Contents/MacOS/HandrailHelper");
+        assert_eq!(inner_agent_app(&list, inner), Some(PathBuf::from("/Applications/Chatloom.app/Contents/Resources/Handrail.app")));
+        let outer = Path::new("/Applications/Chatloom.app/Contents/MacOS/Chatloom");
+        assert_eq!(inner_agent_app(&list, outer), None);
+        assert_eq!(outer_app(outer), Some(PathBuf::from("/Applications/Chatloom.app")));
+        let alone = Path::new("/Applications/Handrail.app/Contents/MacOS/Handrail");
+        assert_eq!(inner_agent_app(&list, alone), None);
+        assert_eq!(outer_app(alone), Some(PathBuf::from("/Applications/Handrail.app")));
+        let other = Path::new("/Applications/Chatloom.app/Contents/Frameworks/Updater.app/Contents/MacOS/Updater");
+        assert_eq!(inner_agent_app(&list, other), None);
+    }
 
     fn label(args: &[&str]) -> Option<String> {
         script_label(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>())

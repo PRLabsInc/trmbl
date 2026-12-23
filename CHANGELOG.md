@@ -6,7 +6,9 @@ Versions are written as `version (build)`, the same as on the About page.
 
 ## Unreleased
 
-Nothing yet.
+### Added
+
+- **Skydive is counted on its own.** OpenAI's Skydive ships inside the ChatGPT app, so build 43 counts it as ChatGPT. trmbl now lists Skydive as its own agent, marked as able to operate the Mac, with its own connections and its own count of times it ran. This was checked against the Skydive app's files on a Mac. It has not been checked while Skydive was running.
 
 ## 0.8.0 (43), 2026-12-24
 
